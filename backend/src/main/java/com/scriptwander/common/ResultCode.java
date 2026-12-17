@@ -19,6 +19,8 @@ public enum ResultCode {
     NOT_FOUND(4001, HttpStatus.NOT_FOUND, "资源不存在"),
     STATUS_CONFLICT(4002, HttpStatus.CONFLICT, "状态冲突"),
     IDEMPOTENT_DUPLICATE(4003, HttpStatus.CONFLICT, "重复提交"),
+    METHOD_NOT_ALLOWED(4004, HttpStatus.METHOD_NOT_ALLOWED, "请求方法不支持"),
+    UNSUPPORTED_MEDIA_TYPE(4005, HttpStatus.UNSUPPORTED_MEDIA_TYPE, "不支持的媒体类型"),
     SERVER_ERROR(9001, HttpStatus.INTERNAL_SERVER_ERROR, "服务端异常");
 
     private final int code;
