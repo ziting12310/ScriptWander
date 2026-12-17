@@ -47,8 +47,8 @@ public class SecurityConfig {
                         .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler(restAccessDeniedHandler))
                 .authorizeHttpRequests(registry -> registry
-                        .requestMatchers("/auth/**", "/v3/api-docs/**", "/swagger-ui/**",
-                                "/swagger-ui.html", "/error").permitAll()
+                        .requestMatchers("/auth/register", "/auth/login", "/v3/api-docs/**",
+                                "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/works/**", "/locations/**",
                                 "/routes/**", "/tags/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
