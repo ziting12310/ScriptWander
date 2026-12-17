@@ -3,19 +3,24 @@ package com.scriptwander.controller;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.Result;
+import com.scriptwander.dto.ProfileUpdateRequest;
 import com.scriptwander.service.AuthService;
 import com.scriptwander.service.CheckinService;
+import com.scriptwander.service.UserService;
 import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.MyCheckinVO;
 import com.scriptwander.vo.UserStatsVO;
 import com.scriptwander.vo.UserVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
+import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.DeleteMapping;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
+import org.springframework.web.bind.annotation.PutMapping;
+import org.springframework.web.bind.annotation.RequestBody;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.ResponseStatus;
 import org.springframework.web.bind.annotation.RestController;
@@ -33,10 +38,18 @@ public class ProfileController {
 
     private final CheckinService checkinService;
 
+    private final UserService userService;
+
     @Operation(summary = "个人中心基本信息")
     @GetMapping
     public Result<UserVO> me() {
         return Result.ok(authService.getUserInfo(SecurityUtils.currentUserId()));
+    }
+
+    @Operation(summary = "更新个人资料")
+    @PutMapping
+    public Result<UserVO> updateProfile(@Valid @RequestBody ProfileUpdateRequest request) {
+        return Result.ok(userService.updateProfile(SecurityUtils.currentUserId(), request));
     }
 
     @Operation(summary = "我的打卡")
