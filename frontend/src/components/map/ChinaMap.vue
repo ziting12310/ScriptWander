@@ -1,0 +1,302 @@
+<script setup lang="ts">
+/**
+ * ChinaMap · 中国交互地图（书页疆域核心组件）
+ *
+ * SDK：Leaflet（无 Key，符合 architecture.md「地图服务可替换」约束 NFR-E01）
+ * 能力：视野范围加载点位（bbox + 筛选，300ms 防抖）/ 视野外自动隐藏 /
+ *       低缩放网格聚合 / 折角书签标记 / 点击选中回传屏幕坐标
+ */
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import L from 'leaflet'
+import 'leaflet/dist/leaflet.css'
+import { fetchLocationsMap } from '@/api/locations'
+import { wgs84ToGcj02 } from '@/utils/geo'
+import type { LocationPoint, MapFilters } from '@/types'
+
+const props = defineProps<{ filters: MapFilters; selectedId?: number }>()
+
+const emit = defineEmits<{
+  (e: 'select', payload: { point: LocationPoint; x: number; y: number }): void
+  (e: 'map-click'): void
+  (e: 'count-change', count: number): void
+  (e: 'loading', value: boolean): void
+  (e: 'data', points: LocationPoint[]): void
+  (e: 'reposition', pos: { x: number; y: number } | null): void
+}>()
+
+const container = ref<HTMLDivElement | null>(null)
+let map: L.Map | null = null
+let layer: L.LayerGroup | null = null
+let debounceTimer: number | undefined
+const markerIndex = new Map<number, L.Marker>()
+const HOME = { center: [35, 105] as [number, number], zoom: 4 }
+
+/** 折角书签标记：官方点位朱砂色 / 普通点位黛青色 */
+function bookmarkIcon(p: LocationPoint, selected: boolean): L.DivIcon {
+  const color = p.sourceType === 2 ? '#B0472F' : '#3C4F4E'
+  const html =
+    `<svg width="24" height="32" viewBox="0 0 24 32">` +
+    `<path d="M2 1 H22 V30 L12 22 L2 30 Z" fill="${color}"/>` +
+    `<path d="M22 30 L14 30 L22 22 Z" fill="rgba(35,43,43,0.32)"/>` +
+    `<rect x="7" y="7" width="10" height="2.4" rx="1.2" fill="rgba(248,244,236,0.85)"/>` +
+    `<rect x="7" y="11.4" width="7" height="2.4" rx="1.2" fill="rgba(248,244,236,0.55)"/>` +
+    `</svg><span class="sw-bookmark-label">${p.name}</span>`
+  return L.divIcon({
+    className: `sw-bookmark${selected ? ' is-selected' : ''}`,
+    html,
+    iconSize: [24, 32],
+    iconAnchor: [12, 30],
+  })
+}
+
+/** 网格聚合气泡 */
+function clusterIcon(n: number): L.DivIcon {
+  return L.divIcon({
+    className: 'sw-cluster',
+    html: `<div class="sw-cluster-bubble"><span>${n}</span><em>处地点</em></div>`,
+    iconSize: [56, 56],
+    iconAnchor: [28, 28],
+  })
+}
+
+function addMarker(p: LocationPoint) {
+  if (!map || !layer) return
+  // 底图为高德瓦片（GCJ-02），点位数据为 WGS84，渲染前转换避免偏移
+  const [gLat, gLng] = wgs84ToGcj02(p.latitude, p.longitude)
+  const m = L.marker([gLat, gLng], {
+    icon: bookmarkIcon(p, p.id === props.selectedId),
+    riseOnHover: true,
+  })
+  m.on('click', () => {
+    if (!map) return
+    const pt = map.latLngToContainerPoint([gLat, gLng])
+    emit('select', { point: p, x: pt.x, y: pt.y })
+  })
+  markerIndex.set(p.id, m)
+  layer.addLayer(m)
+}
+
+function render(points: LocationPoint[]) {
+  if (!map || !layer) return
+  layer.clearLayers()
+  markerIndex.clear()
+  const zoom = map.getZoom()
+  if (zoom < 5 && points.length > 4) {
+    // 低缩放网格聚合（缩放级别越低格子越大）
+    const scale = Math.pow(2, 4 - zoom)
+    const cellLng = 8 * scale
+    const cellLat = 5 * scale
+    const groups = new Map<string, LocationPoint[]>()
+    for (const p of points) {
+      const key = `${Math.floor(p.longitude / cellLng)}:${Math.floor(p.latitude / cellLat)}`
+      const arr = groups.get(key)
+      if (arr) arr.push(p)
+      else groups.set(key, [p])
+    }
+    for (const g of groups.values()) {
+      if (g.length === 1) {
+        addMarker(g[0])
+        continue
+      }
+      const lat = g.reduce((s, p) => s + p.latitude, 0) / g.length
+      const lng = g.reduce((s, p) => s + p.longitude, 0) / g.length
+      const cm = L.marker(wgs84ToGcj02(lat, lng), { icon: clusterIcon(g.length) })
+      cm.on('click', () => {
+        const b = L.latLngBounds(g.map((p) => [p.latitude, p.longitude] as [number, number]))
+        map?.flyToBounds(b.pad(0.25), { maxZoom: 6 })
+      })
+      layer.addLayer(cm)
+    }
+  } else {
+    for (const p of points) addMarker(p)
+  }
+}
+
+async function refresh() {
+  if (!map) return
+  emit('loading', true)
+  try {
+    const b = map.getBounds()
+    const pts = await fetchLocationsMap(
+      { minLng: b.getWest(), minLat: b.getSouth(), maxLng: b.getEast(), maxLat: b.getNorth() },
+      props.filters,
+    )
+    render(pts)
+    emit('count-change', pts.length)
+    emit('data', pts)
+    // 选中的点位被过滤 / 移出视野后，关闭浮卡
+    if (props.selectedId != null && !pts.some((p) => p.id === props.selectedId)) {
+      emit('reposition', null)
+    }
+  } finally {
+    emit('loading', false)
+  }
+}
+
+function scheduleRefresh() {
+  window.clearTimeout(debounceTimer)
+  debounceTimer = window.setTimeout(refresh, 300)
+}
+
+function repositionSelected() {
+  const id = props.selectedId
+  if (id == null || !map) return
+  const m = markerIndex.get(id)
+  if (!m) return
+  const ll = m.getLatLng()
+  if (!map.getBounds().contains(ll)) {
+    emit('reposition', null)
+    return
+  }
+  const pt = map.latLngToContainerPoint(ll)
+  emit('reposition', { x: pt.x, y: pt.y })
+}
+
+onMounted(() => {
+  if (!container.value) return
+  map = L.map(container.value, {
+    center: HOME.center,
+    zoom: HOME.zoom,
+    minZoom: 3,
+    maxZoom: 12,
+    zoomControl: false,
+    maxBounds: L.latLngBounds([10, 70], [55, 140]),
+    maxBoundsViscosity: 0.9,
+  })
+  // 底图：高德灰调瓦片（无 Key、中文标注，贴合宣纸墨色基调）
+  // GCJ-02 坐标系 → 书签渲染前经 wgs84ToGcj02 校正
+  // 如需更换底图（CARTO / OSM / AMap JS SDK），仅需修改此处，符合 NFR-E01 可替换约束
+  L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
+    attribution: '&copy; <a target="_blank" href="https://www.amap.com/">高德地图</a>',
+    subdomains: ['1', '2', '3', '4'],
+    maxZoom: 18,
+  }).addTo(map)
+  layer = L.layerGroup().addTo(map)
+  map.on('moveend', () => {
+    scheduleRefresh()
+    repositionSelected()
+  })
+  map.on('click', () => emit('map-click'))
+  void refresh()
+})
+
+onBeforeUnmount(() => {
+  window.clearTimeout(debounceTimer)
+  map?.remove()
+  map = null
+  layer = null
+  markerIndex.clear()
+})
+
+watch(() => props.filters, scheduleRefresh, { deep: true })
+
+watch(
+  () => props.selectedId,
+  (id) => {
+    for (const [pid, m] of markerIndex) {
+      m.getElement()?.classList.toggle('is-selected', pid === id)
+    }
+  },
+)
+
+function flyTo(lat: number, lng: number, zoom = 6) {
+  map?.flyTo([lat, lng], zoom, { duration: 0.6 })
+}
+
+function resetView() {
+  map?.flyTo(HOME.center, HOME.zoom, { duration: 0.6 })
+}
+
+defineExpose({ flyTo, resetView })
+</script>
+
+<template>
+  <div ref="container" class="h-full w-full"></div>
+</template>
+
+<!-- 样式需全局作用：divIcon 的 HTML 由 Leaflet 动态插入，scoped 无法命中 -->
+<style>
+.sw-bookmark {
+  position: relative;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.sw-bookmark svg {
+  display: block;
+  filter: drop-shadow(0 2px 3px rgba(44, 38, 32, 0.35));
+  transition: transform 0.18s ease;
+}
+.sw-bookmark:hover svg {
+  transform: scale(1.12);
+}
+.sw-bookmark.is-selected svg {
+  transform: scale(1.18);
+  filter: drop-shadow(0 3px 7px rgba(176, 71, 47, 0.5));
+}
+.sw-bookmark-label {
+  position: absolute;
+  left: 28px;
+  top: 0;
+  white-space: nowrap;
+  font-size: 11px;
+  line-height: 18px;
+  color: #5a625f;
+  background: rgba(248, 244, 236, 0.94);
+  border: 1px solid #d9d0be;
+  border-radius: 2px;
+  padding: 0 6px;
+  opacity: 0;
+  transition: opacity 0.15s ease;
+  pointer-events: none;
+}
+.sw-bookmark:hover .sw-bookmark-label,
+.sw-bookmark.is-selected .sw-bookmark-label {
+  opacity: 1;
+}
+.sw-cluster {
+  background: transparent;
+  border: none;
+}
+.sw-cluster-bubble {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 56px;
+  height: 56px;
+  border-radius: 9999px;
+  background: rgba(248, 244, 236, 0.92);
+  border: 1.5px solid #3c4f4e;
+  box-shadow: 0 2px 8px rgba(44, 38, 32, 0.18);
+  cursor: pointer;
+  transition: transform 0.18s ease;
+}
+.sw-cluster-bubble:hover {
+  transform: scale(1.08);
+}
+.sw-cluster-bubble span {
+  font-size: 16px;
+  font-weight: 600;
+  color: #2c2620;
+  line-height: 1;
+}
+.sw-cluster-bubble em {
+  font-style: normal;
+  font-size: 10px;
+  color: #7c746a;
+  margin-top: 2px;
+}
+.leaflet-container {
+  background: #f8f4ec;
+  font-family: 'Noto Sans SC', sans-serif;
+}
+.leaflet-control-attribution {
+  background: rgba(248, 244, 236, 0.85) !important;
+  font-size: 10px;
+  color: #9aa29c;
+}
+.leaflet-control-attribution a {
+  color: #7c746a;
+}
+</style>
