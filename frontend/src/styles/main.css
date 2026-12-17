@@ -1,0 +1,265 @@
+:root {
+  --sw-paper: #f7f2e7;
+  --sw-paper-deep: #efe7d6;
+  --sw-ink: #2f2b26;
+  --sw-ink-light: #6b6459;
+  --sw-green: #4f6f5b;
+  --sw-green-light: #7d9b86;
+  --sw-clay: #b4643c;
+  --sw-border: #e3dbc9;
+  --sw-card: #fffdf8;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#app {
+  height: 100%;
+  margin: 0;
+}
+
+body {
+  background: var(--sw-paper);
+  color: var(--sw-ink);
+  font-family: 'PingFang SC', 'Microsoft YaHei', 'Noto Sans SC', system-ui, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.sw-container {
+  width: min(1180px, calc(100% - 48px));
+  margin: 0 auto;
+}
+
+.sw-card {
+  background: var(--sw-card);
+  border: 1px solid var(--sw-border);
+  border-radius: 14px;
+  padding: 20px;
+}
+
+.sw-section-title {
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  margin: 36px 0 18px;
+}
+
+.sw-section-title h2 {
+  margin: 0;
+  font-size: 22px;
+  letter-spacing: 1px;
+}
+
+.sw-section-title span {
+  color: var(--sw-ink-light);
+  font-size: 13px;
+}
+
+.sw-muted {
+  color: var(--sw-ink-light);
+  font-size: 13px;
+}
+
+.sw-hero {
+  border-radius: 20px;
+  padding: 48px 44px;
+  background: linear-gradient(120deg, #33463a 0%, #4f6f5b 55%, #7d9b86 100%);
+  color: #f7f2e7;
+  position: relative;
+  overflow: hidden;
+}
+
+.sw-hero::after {
+  content: '';
+  position: absolute;
+  right: -60px;
+  top: -80px;
+  width: 320px;
+  height: 320px;
+  border-radius: 50%;
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.sw-hero h1 {
+  margin: 0 0 14px;
+  font-size: 34px;
+  letter-spacing: 2px;
+}
+
+.sw-hero p {
+  margin: 0;
+  max-width: 620px;
+  line-height: 1.9;
+  color: rgba(247, 242, 231, 0.86);
+}
+
+.sw-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.sw-grid.cols-3 {
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.sw-grid.cols-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+@media (max-width: 1000px) {
+  .sw-grid.cols-3,
+  .sw-grid.cols-4 {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+@media (max-width: 680px) {
+  .sw-grid.cols-3,
+  .sw-grid.cols-4 {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.sw-cover {
+  width: 100%;
+  aspect-ratio: 3 / 4;
+  border-radius: 10px;
+  background: linear-gradient(150deg, #d9e2d6, #b9c9b7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: #3f5344;
+  font-size: 20px;
+  letter-spacing: 2px;
+  text-align: center;
+  padding: 12px;
+  overflow: hidden;
+}
+
+.sw-cover img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+.sw-link-card {
+  cursor: pointer;
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+
+.sw-link-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 12px 28px rgba(47, 43, 38, 0.12);
+}
+
+.sw-progress-line {
+  height: 8px;
+  border-radius: 99px;
+  background: var(--sw-paper-deep);
+  overflow: hidden;
+}
+
+.sw-progress-line > i {
+  display: block;
+  height: 100%;
+  background: linear-gradient(90deg, var(--sw-green), var(--sw-green-light));
+}
+
+.sw-stop-item {
+  display: flex;
+  gap: 14px;
+  padding: 16px 0;
+  border-bottom: 1px dashed var(--sw-border);
+}
+
+.sw-stop-item:last-child {
+  border-bottom: none;
+}
+
+.sw-stop-index {
+  flex: 0 0 30px;
+  height: 30px;
+  border-radius: 50%;
+  background: var(--sw-paper-deep);
+  color: var(--sw-green);
+  font-weight: 600;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.sw-stop-index.done {
+  background: var(--sw-green);
+  color: #fff;
+}
+
+.sw-tag {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 99px;
+  font-size: 12px;
+  background: var(--sw-paper-deep);
+  color: var(--sw-ink-light);
+}
+
+.sw-tag.official {
+  background: #e7efe7;
+  color: var(--sw-green);
+}
+
+.sw-tag.user {
+  background: #f6e8df;
+  color: var(--sw-clay);
+}
+
+.sw-empty {
+  padding: 40px 0;
+  text-align: center;
+  color: var(--sw-ink-light);
+}
+
+.admin-shell {
+  display: flex;
+  min-height: 100vh;
+}
+
+.admin-aside {
+  width: 220px;
+  background: #26332b;
+  color: #e9e4d8;
+  padding: 22px 14px;
+}
+
+.admin-aside .brand {
+  font-size: 17px;
+  letter-spacing: 2px;
+  padding: 0 10px 18px;
+  border-bottom: 1px solid rgba(233, 228, 216, 0.16);
+  margin-bottom: 14px;
+}
+
+.admin-main {
+  flex: 1;
+  padding: 26px 30px;
+  min-width: 0;
+}
+
+.admin-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 18px;
+}
+
+.admin-title h2 {
+  margin: 0;
+  font-size: 20px;
+}
