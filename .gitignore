@@ -3,6 +3,16 @@
 
 # Log file
 *.log
+logs/
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# Build output
+target/
+backend/target/
 
 # BlueJ files
 *.ctxt
