@@ -50,7 +50,7 @@ public class SecurityConfig {
                         .requestMatchers("/auth/register", "/auth/login", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/works/**", "/locations/**",
-                                "/routes/**", "/tags/**").permitAll()
+                                "/routes/**", "/tags/**", "/uploads/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

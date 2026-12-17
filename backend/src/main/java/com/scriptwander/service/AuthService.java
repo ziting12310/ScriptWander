@@ -1,6 +1,7 @@
 package com.scriptwander.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.scriptwander.common.LoginUser;
 import com.scriptwander.common.ResultCode;
 import com.scriptwander.dto.LoginRequest;
@@ -65,7 +66,9 @@ public class AuthService {
             throw new BusinessException(ResultCode.UNAUTHORIZED, "账号已被封禁，请联系管理员");
         }
         user.setLastLoginAt(LocalDateTime.now());
-        appUserMapper.updateById(user);
+        appUserMapper.update(null, new LambdaUpdateWrapper<AppUser>()
+                .eq(AppUser::getId, user.getId())
+                .set(AppUser::getLastLoginAt, LocalDateTime.now()));
         LoginUser loginUser = new LoginUser(user.getId(), user.getUsername(), user.getRole());
         return new LoginVO(jwtUtil.generate(loginUser), UserVO.from(user));
     }
