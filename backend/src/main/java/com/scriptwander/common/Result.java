@@ -36,4 +36,10 @@ public class Result<T> {
         result.message = message;
         return result;
     }
+
+    public static <T> Result<T> fail(ResultCode resultCode, String message, T data) {
+        Result<T> result = fail(resultCode, message);
+        result.data = data;
+        return result;
+    }
 }

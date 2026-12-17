@@ -10,6 +10,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.validation.BindException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingRequestHeaderException;
 import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -25,8 +26,9 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 public class GlobalExceptionHandler {
 
     @ExceptionHandler(BusinessException.class)
-    public ResponseEntity<Result<Void>> handleBusinessException(BusinessException e) {
-        return build(e.getResultCode(), e.getMessage());
+    public ResponseEntity<Result<Object>> handleBusinessException(BusinessException e) {
+        return ResponseEntity.status(e.getResultCode().getHttpStatus())
+                .body(Result.fail(e.getResultCode(), e.getMessage(), e.getData()));
     }
 
     @ExceptionHandler(MethodArgumentNotValidException.class)
@@ -54,6 +56,11 @@ public class GlobalExceptionHandler {
                 .findFirst()
                 .orElse(ResultCode.PARAM_INVALID.getMessage());
         return build(ResultCode.PARAM_INVALID, message);
+    }
+
+    @ExceptionHandler(MissingRequestHeaderException.class)
+    public ResponseEntity<Result<Void>> handleMissingRequestHeader(MissingRequestHeaderException e) {
+        return build(ResultCode.PARAM_INVALID, "缺少请求头 " + e.getHeaderName());
     }
 
     @ExceptionHandler({MissingServletRequestParameterException.class,
