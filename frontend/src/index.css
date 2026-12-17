@@ -1,9 +1,0 @@
-@tailwind base;
-@tailwind components;
-@tailwind utilities;
-
-body {
-  font-family: 'Noto Sans SC', sans-serif;
-  overflow-x: hidden;
-  background: #f8f4ec; /* 宣纸底色 */
-}
