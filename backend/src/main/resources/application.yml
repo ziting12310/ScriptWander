@@ -30,6 +30,10 @@ mybatis-plus:
     db-config:
       id-type: auto
 
+jwt:
+  secret: ${JWT_SECRET:scriptwander-dev-secret-key-change-in-production-2026}
+  expire-minutes: ${JWT_EXPIRE_MINUTES:120}
+
 logging:
   file:
     name: logs/app.log
