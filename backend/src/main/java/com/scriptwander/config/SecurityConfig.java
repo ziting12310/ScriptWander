@@ -50,6 +50,7 @@ public class SecurityConfig {
                         .requestMatchers("/auth/register", "/auth/login", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/locations/*/checkin-eligibility").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/routes/*/progress").authenticated()
                         .requestMatchers(HttpMethod.GET, "/works/**", "/locations/**",
                                 "/routes/**", "/tags/**", "/uploads/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
