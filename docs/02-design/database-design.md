@@ -1,0 +1,399 @@
+# 数据库设计 DATABASE DESIGN
+
+| 项目 | ScriptWander｜纸间行迹 |
+|------|------------------------|
+| 数据库 | MySQL 8.0（InnoDB，utf8mb4） |
+| 版本 | v1.0 |
+| 日期 | 2026-12-17 |
+
+> 上游依据：[PRD](../01-requirements/PRD.md)、[GLOSSARY](../01-requirements/GLOSSARY.md)、[architecture.md](./architecture.md)
+
+---
+
+## 一、设计约定
+
+| 项 | 规则 |
+|----|------|
+| 命名风格 | 表名、字段名统一小写下划线（snake_case），表名用单数 |
+| 主键 | 统一 `id BIGINT UNSIGNED AUTO_INCREMENT` |
+| 外键 | 物理外键，命名 `fk_表_字段`；删除策略默认 `RESTRICT` |
+| 审计字段 | 业务表统一含 `created_at`、`updated_at` |
+| 状态字段 | 用 `TINYINT` 存枚举值，字典在文档第四节说明 |
+| 金额/坐标 | 经纬度用 `DECIMAL(10,7)`，不使用 FLOAT，避免精度误差 |
+| 字符集 | 库表统一 `utf8mb4` / `utf8mb4_general_ci`，支持中文与 emoji |
+| 删除策略 | 作品、点位、用户用状态字段表示上下架/封禁，不做物理删除；投稿、打卡不做物理删除 |
+| 时间 | 统一 `DATETIME`，由应用层或数据库默认值写入 |
+
+---
+
+## 二、实体关系（ER）
+
+### 2.1 文字描述
+
+1. **用户（app_user）** 是平台主体，角色分为书友 `READER` 与管理员 `ADMIN`。一个用户可提交多条投稿、可产生多条打卡记录。
+2. **作品（work）** 是点位与投稿的归类载体。一部作品可收到多条投稿，可关联多个点位。
+3. **投稿（submission）** 由某用户针对某部作品发起，包含名称、经纬度、投稿理由、描述；一条投稿可附带多张佐证图（submission_image）。
+4. **点位（location）** 在投稿审核通过后生成，与投稿是一对零/一关系（一条投稿最多生成一个点位）。点位来源分为用户投稿与官方创建。
+5. **作品与点位是多对多关系**，通过 **location_work** 关联，支持"一个点位对应多部作品"（如跨作品取景地）。
+6. **打卡（checkin）** 由用户针对某个已上线点位发起，必须至少一张现场图片（checkin_image）；一条点位可被多名用户打卡，一名用户可打卡多个点位。
+7. **操作日志（operation_log）** 记录登录、投稿、审核、打卡、封禁等关键动作，用于追溯。
+
+### 2.2 ER 图
+
+```mermaid
+erDiagram
+    APP_USER ||--o{ SUBMISSION : "提交"
+    APP_USER ||--o{ CHECKIN : "打卡"
+    APP_USER ||--o{ OPERATION_LOG : "产生"
+    WORK ||--o{ SUBMISSION : "接收投稿"
+    SUBMISSION ||--o{ SUBMISSION_IMAGE : "包含佐证图"
+    SUBMISSION ||--o| LOCATION : "通过后生成"
+    LOCATION ||--o{ LOCATION_WORK : "归属"
+    WORK ||--o{ LOCATION_WORK : "包含"
+    LOCATION ||--o{ CHECKIN : "被打卡"
+    CHECKIN ||--o{ CHECKIN_IMAGE : "包含现场图"
+    LOCATION ||--o{ LOCATION_TAG : "打标签"
+    TAG ||--o{ LOCATION_TAG : "被引用"
+```
+
+### 2.3 表清单
+
+| # | 表名 | 中文名 | 必需性 | 说明 |
+|---|------|--------|--------|------|
+| 1 | app_user | 用户表 | 必需 | 书友与管理员 |
+| 2 | work | 作品表 | 必需 | 小说作品 |
+| 3 | submission | 投稿表 | 必需 | 带坐标与投稿理由 |
+| 4 | submission_image | 投稿佐证图表 | 必需 | 一投稿多图 |
+| 5 | location | 点位表 | 必需 | 审核通过后生成 |
+| 6 | location_work | 点位-作品关联表 | 必需 | 支持多点位归属 |
+| 7 | checkin | 打卡记录表 | 必需 | 含打卡时间 |
+| 8 | checkin_image | 打卡现场图表 | 必需 | 一打卡多图 |
+| 9 | operation_log | 操作日志表 | 可选 | 关键操作追溯 |
+| 10 | tag | 标签表 | 可选 | 加分项：标签筛选 |
+| 11 | location_tag | 点位-标签关联表 | 可选 | 加分项 |
+
+---
+
+## 三、表结构
+
+### 3.1 app_user（用户表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| username | VARCHAR(32) | 否 | — | UK | 登录名，唯一 |
+| password | VARCHAR(100) | 否 | — | — | BCrypt 哈希，禁止明文 |
+| email | VARCHAR(128) | 否 | — | UK | 邮箱，唯一 |
+| avatar_url | VARCHAR(255) | 是 | NULL | — | 头像地址 |
+| role | VARCHAR(16) | 否 | 'READER' | IDX | READER / ADMIN |
+| status | TINYINT | 否 | 1 | IDX | 1 正常 / 0 封禁 |
+| last_login_at | DATETIME | 是 | NULL | — | 最近登录时间 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+| updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| uk_user_username | UNIQUE | username | 用户名唯一 |
+| uk_user_email | UNIQUE | email | 邮箱唯一 |
+| idx_user_role | INDEX | role | 按角色筛选 |
+| idx_user_status | INDEX | status | 封禁用户查询 |
+
+---
+
+### 3.2 work（作品表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| title | VARCHAR(128) | 否 | — | IDX | 书名 |
+| author | VARCHAR(64) | 否 | — | IDX | 原作者 |
+| cover_url | VARCHAR(255) | 是 | NULL | — | 封面图地址 |
+| summary | TEXT | 是 | NULL | — | 作品简介 |
+| status | TINYINT | 否 | 1 | IDX | 1 上线 / 0 下架 |
+| created_by | BIGINT UNSIGNED | 否 | — | FK | 创建管理员 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+| updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_work_created_by | FK | created_by → app_user.id | 创建人 |
+| idx_work_title | INDEX | title | 关键词检索（书名） |
+| idx_work_author | INDEX | author | 按作者检索 |
+| idx_work_status | INDEX | status | 上架作品列表 |
+
+> 检索使用 `LIKE '%关键词%'` 时普通索引不生效，数据量小可接受；如需优化可改前缀索引或全文索引。
+
+---
+
+### 3.3 submission（投稿表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| user_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 投稿人 |
+| work_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 所属作品 |
+| name | VARCHAR(64) | 否 | — | — | 点位名称 |
+| latitude | DECIMAL(10,7) | 否 | — | IDX | 纬度，-90 ~ 90 |
+| longitude | DECIMAL(10,7) | 否 | — | IDX | 经度，-180 ~ 180 |
+| reason | VARCHAR(500) | 否 | — | — | 投稿理由（与作品情节对应关系） |
+| description | TEXT | 是 | NULL | — | 详细描述 |
+| status | TINYINT | 否 | 0 | IDX | 0 待审核 / 1 通过 / 2 拒绝 / 3 撤回 |
+| review_comment | VARCHAR(500) | 是 | NULL | — | 审核意见，拒绝时必填 |
+| reviewer_id | BIGINT UNSIGNED | 是 | NULL | FK | 审核人 |
+| reviewed_at | DATETIME | 是 | NULL | — | 审核时间 |
+| idempotency_token | VARCHAR(64) | 否 | — | UK | 幂等标识，防重复提交 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 提交时间 |
+| updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_submission_user | FK | user_id → app_user.id | 投稿人 |
+| fk_submission_work | FK | work_id → work.id | 所属作品 |
+| fk_submission_reviewer | FK | reviewer_id → app_user.id | 审核人 |
+| uk_submission_token | UNIQUE | idempotency_token | 幂等去重 |
+| idx_submission_user_status | INDEX | (user_id, status) | 我的投稿 + 状态筛选 |
+| idx_submission_status_created | INDEX | (status, created_at) | 待审核队列排序 |
+| idx_submission_geo | INDEX | (latitude, longitude) | 坐标相近查询（重复校验） |
+
+**约束**
+
+| 名称 | 类型 | 内容 |
+|------|------|------|
+| ck_submission_lat | CHECK | latitude BETWEEN -90 AND 90 |
+| ck_submission_lng | CHECK | longitude BETWEEN -180 AND 180 |
+| ck_submission_status | CHECK | status IN (0,1,2,3) |
+
+---
+
+### 3.4 submission_image（投稿佐证图表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| submission_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 所属投稿 |
+| url | VARCHAR(255) | 否 | — | — | 图片访问地址 |
+| sort_order | INT | 否 | 0 | — | 展示顺序 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_subimg_submission | FK | submission_id → submission.id | 级联删除随投稿 |
+| idx_subimg_submission | INDEX | submission_id | 按投稿查图 |
+
+---
+
+### 3.5 location（点位表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| name | VARCHAR(64) | 否 | — | IDX | 点位名称 |
+| latitude | DECIMAL(10,7) | 否 | — | IDX | 纬度 |
+| longitude | DECIMAL(10,7) | 否 | — | IDX | 经度 |
+| reason | VARCHAR(500) | 否 | — | — | 投稿理由（继承自投稿） |
+| description | TEXT | 是 | NULL | — | 点位描述 |
+| cover_url | VARCHAR(255) | 是 | NULL | — | 展示图 |
+| source_type | TINYINT | 否 | 1 | IDX | 1 用户投稿 / 2 官方创建 |
+| submitter_id | BIGINT UNSIGNED | 是 | NULL | FK | 投稿人（官方创建可为空） |
+| submission_id | BIGINT UNSIGNED | 是 | NULL | FK, UK | 来源投稿，一对一 |
+| status | TINYINT | 否 | 1 | IDX | 1 上线 / 0 下架 |
+| checkin_count | INT UNSIGNED | 否 | 0 | — | 累计打卡次数 |
+| hotness | INT UNSIGNED | 否 | 0 | IDX | 热度值（打卡权重计算） |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+| updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_location_submitter | FK | submitter_id → app_user.id | 投稿人 |
+| fk_location_submission | FK | submission_id → submission.id | 来源投稿 |
+| uk_location_submission | UNIQUE | submission_id | 一条投稿最多生成一个点位 |
+| idx_location_status | INDEX | status | 上线点位列表 |
+| idx_location_geo | INDEX | (latitude, longitude) | 地图范围查询 |
+| idx_location_name | INDEX | name | 名称检索 |
+| idx_location_hotness | INDEX | hotness | 热门点位排序 |
+
+**约束**
+
+| 名称 | 类型 | 内容 |
+|------|------|------|
+| ck_location_lat | CHECK | latitude BETWEEN -90 AND 90 |
+| ck_location_lng | CHECK | longitude BETWEEN -180 AND 180 |
+| ck_location_status | CHECK | status IN (0,1) |
+
+---
+
+### 3.6 location_work（点位-作品关联表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| location_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 点位 |
+| work_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 作品 |
+| is_primary | TINYINT | 否 | 1 | — | 1 主属作品 / 0 关联作品 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_lw_location | FK | location_id → location.id | 点位 |
+| fk_lw_work | FK | work_id → work.id | 作品 |
+| uk_lw_location_work | UNIQUE | (location_id, work_id) | 防止重复关联 |
+| idx_lw_work | INDEX | work_id | 作品详情页查点位 |
+
+---
+
+### 3.7 checkin（打卡记录表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| user_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 打卡用户 |
+| location_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 打卡点位 |
+| content | VARCHAR(500) | 是 | NULL | — | 文字感想（可选） |
+| status | TINYINT | 否 | 1 | IDX | 1 正常 / 0 隐藏 |
+| checkin_time | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 打卡时间 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_checkin_user | FK | user_id → app_user.id | 打卡用户 |
+| fk_checkin_location | FK | location_id → location.id | 打卡点位 |
+| idx_checkin_location_time | INDEX | (location_id, checkin_time) | 点位详情页"近期打卡"倒序 |
+| idx_checkin_user_time | INDEX | (user_id, checkin_time) | 个人中心"我的打卡"倒序 |
+| ck_checkin_status | CHECK | status IN (0,1) |
+
+> 同一用户可对同一点位多次打卡（如不同日期再次到访），因此不设唯一约束；如需"每日一次"可在 service 层按日期校验。
+
+---
+
+### 3.8 checkin_image（打卡现场图表）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| checkin_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 所属打卡记录 |
+| url | VARCHAR(255) | 否 | — | — | 图片地址 |
+| sort_order | INT | 否 | 0 | — | 展示顺序 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_cimg_checkin | FK | checkin_id → checkin.id | 随打卡记录删除 |
+| idx_cimg_checkin | INDEX | checkin_id | 按打卡查图 |
+
+> 业务上"打卡至少一张图"由服务端校验保证：一条 checkin 必须存在 ≥1 条 checkin_image，否则事务回滚。
+
+---
+
+### 3.9 operation_log（操作日志表，可选）
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| user_id | BIGINT UNSIGNED | 是 | NULL | FK, IDX | 操作人 |
+| action | VARCHAR(32) | 否 | — | IDX | LOGIN / SUBMIT / REVIEW / CHECKIN / BAN |
+| target_type | VARCHAR(32) | 是 | NULL | — | 目标类型 |
+| target_id | BIGINT UNSIGNED | 是 | NULL | — | 目标 ID |
+| detail | VARCHAR(500) | 是 | NULL | — | 摘要 |
+| ip | VARCHAR(45) | 是 | NULL | — | 客户端 IP |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 发生时间 |
+
+---
+
+### 3.10 tag / location_tag（可选，加分项）
+
+**tag**
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| name | VARCHAR(32) | 否 | — | UK | 标签名，如"茶馆""码头" |
+| category | VARCHAR(16) | 否 | 'theme' | IDX | 标签分类：theme 题材 / dynasty 朝代 / genre 体裁 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+
+**location_tag**
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| location_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 点位 |
+| tag_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 标签 |
+
+约束：`UNIQUE (location_id, tag_id)`。
+
+---
+
+## 四、状态字典
+
+| 字段 | 值 | 含义 | 说明 |
+|------|----|------|------|
+| app_user.status | 1 | 正常 | 可登录、可操作 |
+| app_user.status | 0 | 封禁 | 无法登录；历史投稿/打卡保留 |
+| app_user.role | READER | 普通书友 | 可投稿、打卡 |
+| app_user.role | ADMIN | 管理员 | 可审核、维护、封禁 |
+| work.status | 1 | 上线 | 用户端可见 |
+| work.status | 0 | 下架 | 用户端不可见 |
+| submission.status | 0 | 待审核 | 进入审核队列 |
+| submission.status | 1 | 审核通过 | 已生成上线点位 |
+| submission.status | 2 | 审核拒绝 | 必须含审核意见 |
+| submission.status | 3 | 已撤回 | 投稿人主动撤回 |
+| location.status | 1 | 上线 | 可展示、可打卡 |
+| location.status | 0 | 下架 | 用户端不可见，不可打卡 |
+| location.source_type | 1 | 用户投稿 | 由审核通过生成 |
+| location.source_type | 2 | 官方创建 | 管理员直接创建 |
+| checkin.status | 1 | 正常 | 正常展示 |
+| checkin.status | 0 | 隐藏 | 违规内容被隐藏 |
+
+---
+
+## 五、关键数据规则
+
+| 规则 | 说明 |
+|------|------|
+| 审核通过原子性 | 更新 submission + 插入 location + 插入 location_work 处于同一事务，任一失败全部回滚 |
+| 不产生半成品| submission 必须至少有 1 张 submission_image 才允许提交；checkin 必须至少有 1 张 checkin_image 才允许落库 |
+| 幂等 | submission.idempotency_token 唯一索引拦截重复提交 |
+| 计数原子性 | `UPDATE location SET checkin_count = checkin_count + 1 WHERE id = ?`，避免读写竞争 |
+| 封禁不删数据 | 封禁仅改 app_user.status，历史内容保留可见（投稿人显示为已封禁用户） |
+| 下架点位 | location.status = 0；其历史打卡记录保留，但点位详情页不可访问 |
+| 坐标校验 | 经纬度由 CHECK 约束 + 服务端双重校验 |
+
+---
+
+## 六、容量与性能估算（课程范围）
+
+| 表 | 预估数据量 | 说明 |
+|----|------------|------|
+| app_user | 千级 | 演示环境数百 |
+| work | 百级 | 演示 3~10 部 |
+| location | 千级 | 演示 20~100 个 |
+| submission | 万级以内 | 含历史 |
+| checkin | 十万级以内 | 演示数百 |
+
+- 列表页统一分页（默认 10 条/页，最大 50）
+- 地图页一次最多返回 500 个点位摘要，超出按视野范围查询
+- 热点查询（热门作品/点位）可在后续引入 Redis 缓存
+
+---
+
+## 变更记录
+
+| 版本 | 日期 | 变更说明 |
+|------|------|----------|
+| v1.0 | 2026-12-17 | 初版：11 张表（8 必需 + 3 可选），含 ER 描述、索引、约束、状态字典。 |
+| v1.1 | 2026-12-17 | tag 表增加 `category` 字段，支持题材 / 朝代 / 体裁三类筛选（配合地图优先 UI）。 |
