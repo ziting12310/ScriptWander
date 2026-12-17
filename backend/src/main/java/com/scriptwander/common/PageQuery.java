@@ -25,4 +25,14 @@ public class PageQuery {
     public long getSize() {
         return Math.min(Math.max(size, 1L), MAX_SIZE);
     }
+
+    /**
+     * 限制条数归一化：为空取默认值，超过上限截断
+     */
+    public static int limit(Integer value, int defaultValue, int maxValue) {
+        if (value == null || value <= 0) {
+            return defaultValue;
+        }
+        return Math.min(value, maxValue);
+    }
 }
