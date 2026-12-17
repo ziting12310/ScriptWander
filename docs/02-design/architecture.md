@@ -4,7 +4,7 @@
 |------|------------------------|
 | 文档类型 | 系统架构设计 |
 | 技术栈 | Spring Boot + Vue3 前后端分离 |
-| 版本 | v1.0 |
+| 版本 | v1.1 |
 | 日期 | 2026-12-17 |
 
 > 上游依据：[PRD](../01-requirements/PRD.md)、[USER_STORIES](../01-requirements/USER_STORIES.md)、[GLOSSARY](../01-requirements/GLOSSARY.md)
@@ -15,8 +15,8 @@
 
 | 类别 | 内容 |
 |------|------|
-| 业务目标 | 支撑"投稿 → 审核 → 点位上线 → 打卡 → 记录展示"完整闭环 |
-| 角色约束 | 游客只读；书友可投稿、打卡；管理员可审核、维护作品与点位、封禁用户 |
+| 业务目标 | 支撑"投稿 → 审核 → 点位上线 → 打卡 → 记录展示 → 沿路线聚合进度"完整闭环 |
+| 角色约束 | 游客只读；书友可投稿、打卡、自建路线草稿；管理员可审核、维护作品与点位、维护官方路线、封禁用户 |
 | 课程约束 | 单人/小组可完成，无需微服务、消息队列等重型中间件 |
 | 技术约束 | 前后端分离，后端 Spring Boot，前端 Vue3，数据库 MySQL |
 | 非功能约束 | 接口平均响应 ≤ 500ms，支持 ≥ 100 并发，密码加密存储，写操作必须鉴权 |
@@ -68,8 +68,8 @@
 │  事务边界、幂等校验、状态机控制                                │
 ├──────────────────────────────────────────────────────────────┤
 │  领域层 domain（实体 / 枚举 / 业务规则）                       │
-│  User / Work / Location / Submission / CheckIn                │
-│  SubmissionStatus、LocationStatus、UserStatus                 │
+│  User / Work / Location / Submission / CheckIn / Route / RouteStop │
+│  SubmissionStatus、LocationStatus、UserStatus、RouteStatus    │
 ├──────────────────────────────────────────────────────────────┤
 │  数据访问层 mapper（MyBatis-Plus）                             │
 │  单表 CRUD、条件查询、分页、关联查询                          │
@@ -101,7 +101,8 @@
 | 投稿模块 | `module.submission` | `views/submission` | 投稿提交、我的投稿、撤回、失败重试 | SB-01 ~ SB-11 |
 | 审核模块 | `module.review` | `views/admin/review` | 待审列表、详情、通过/拒绝、批量审核 | AR-01 ~ AR-09 |
 | 打卡模块 | `module.checkin` | `views/location`（内嵌） | 打卡表单、记录生成、记录查询 | CI-01 ~ CI-05 |
-| 个人中心 | `module.profile` | `views/profile` | 我的投稿、我的打卡、资料与统计 | PF-01 ~ PF-03 |
+| 路线模块 | `module.route` | `views/route` | 路线列表 / 详情 / 进度聚合；自建草稿、提交；管理端维护官方路线与审核自建 | RT-01 ~ RT-06、AR-10 ~ AR-11 |
+| 个人中心 | `module.profile` | `views/profile` | 我的投稿、我的打卡、我的路线、资料与统计 | PF-01 ~ PF-03 |
 | 用户管理 | `module.admin.user` | `views/admin/user` | 用户列表、封禁/解禁、行为记录 | AU-01 ~ AU-03 |
 | 统计模块 | `module.stats` | `views/admin/dashboard` | 概览卡片、待审数量、趋势图 | AO-01 |
 | 文件模块 | `module.file` | 组件 `ImageUploader` | 图片上传、格式与大小校验、URL 返回 | NFR-S04 |
@@ -140,8 +141,20 @@
 | 投稿重复点击 | 前端提交时生成 `idempotencyToken`，服务端唯一索引拦截，重复请求返回首次结果 |
 | 打卡重复点击 | 前端按钮置灰 + 服务端 5 秒内同用户同点位重复请求视为一次 |
 | 指标更新 | 打卡成功后在同一事务内对 `location.checkin_count` 自增 |
+| 路线进度聚合 | **只读实时计算**，不持久化 x/N；路线本身不产生打卡事务，不参与幂等 |
 
-### 5.4 文件存储抽象
+### 5.4 路线模块关键设计
+
+| 项 | 方案 |
+|----|------|
+| 路线定位 | 路线是点位的有序编排层，**不是打卡对象**：service 不提供"对路线打卡"接口，不新增与 route 绑定的 checkin 记录 |
+| 进度聚合 | 查询路线详情 / 我的路线时，service 在内存中按 `route_stop JOIN checkin` 实时统计 x / N；N 自动剔除已下架成员 |
+| 成员写入 | 仅允许 `location.status=1` 的点位加入 route_stop；未上线点位不出现在候选列表（EX-08） |
+| 成员数下限 | 路线提交发布前 service 校验有效成员 ≥2，不足抛 400（EX-09） |
+| 状态机 | 草稿(0) → 待审核(1) → 已发布(2) / 拒绝(3) / 撤回(4) / 下架(5)；官方路线创建即发布 |
+| 点位下架联动 | location 下架时不删除 route_stop，仅在聚合时将其从 N 中剔除（EX-07） |
+
+### 5.5 文件存储抽象
 
 ```
 FileStorageService（接口）
@@ -152,7 +165,7 @@ FileStorageService（接口）
 - controller 只接收 multipart 文件，返回可访问 URL
 - 校验：仅 jpg/png/webp，单文件 ≤ 5MB，单次 ≤ 5 张
 
-### 5.5 地图服务解耦
+### 5.6 地图服务解耦
 
 - 前端封装 `MapAdapter` 组件，对外只暴露 `renderMarkers(points)`、`onMarkerClick`
 - 后端只提供经纬度与摘要字段，不感知地图厂商
@@ -239,6 +252,25 @@ sequenceDiagram
     end
 ```
 
+### 7.4 路线进度聚合链路（只读、实时）
+
+```mermaid
+sequenceDiagram
+    participant B as 浏览器
+    participant C as RouteController
+    participant S as RouteService
+    participant M as MySQL
+
+    B->>C: GET /api/routes/{id}（或 /progress）
+    C->>S: 读取已发布路线与 route_stop
+    S->>M: 拉取 stops 中仍上线的 location 列表（N）
+    alt 已登录用户
+        S->>M: 拉取本人对这些 location 的 checkin（status=1）列表（x）
+    end
+    S-->>C: 组装 stops + 逐站 checked 标记 + progress { x, N }
+    C-->>B: 返回详情；不写库、不产生新打卡记录
+```
+
 ---
 
 ## 八、风险点与应对
@@ -254,6 +286,9 @@ sequenceDiagram
 | R7 | 图片过大导致上传超时 | 投稿/打卡失败 | 前端压缩 + 后端 5MB 限制 + 失败逐张重试 |
 | R8 | 学员环境端口/域名变化 | 前后端联调失败 | 统一 `.env` / `application.yml` 配置，Nginx 反向代理 |
 | R9 | 作品与点位多对多设计理解偏差 | 详情页点位漏查 | 以 `location_work` 关联表为准，详情查询走关联表 |
+| R10 | 路线被误做成"可打卡对象" | 与"打卡锚定单点位、按坐标校验"约束冲突 | 领域层明确 route 不产生 checkin；controller 不暴露对路线的打卡接口；进度只读聚合 |
+| R11 | 路线内点位被下架后进度混乱 | x/N 口径不一致 | 聚合时只统计 location.status=1 的成员，下架站从 N 中剔除，route_stop 行保留 |
+| R12 | 自建路线提交时成员不足 / 混入未上线点位 | 上线后出现空站或死链 | 写入 route_stop 前 service 校验 location.status=1 且有效成员 ≥2，否则 400 拦截 |
 
 ---
 
@@ -274,6 +309,7 @@ ScriptWander/
 │       │   ├── submission/
 │       │   ├── review/
 │       │   ├── checkin/
+│       │   ├── route/
 │       │   ├── profile/
 │       │   ├── admin/
 │       │   ├── stats/
@@ -298,3 +334,4 @@ ScriptWander/
 | 版本 | 日期 | 变更说明 |
 |------|------|----------|
 | v1.0 | 2026-12-17 | 初版：技术栈、分层、模块、部署、数据流、风险点。 |
+| v1.1 | 2026-12-17 | 新增「路线模块」：领域实体补 Route / RouteStop / RouteStatus；模块划分增加 `module.route` / `views/route`；新增 5.4 路线关键设计（非打卡对象、进度实时聚合、成员校验、状态机）；数据流新增 7.4 路线进度聚合链路；风险点补 R10~R12；工程目录补 `module/route`。 |

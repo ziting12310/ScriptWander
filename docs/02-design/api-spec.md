@@ -3,7 +3,7 @@
 | 项目 | ScriptWander｜纸间行迹 |
 |------|------------------------|
 | 风格 | RESTful（JSON over HTTPS） |
-| 版本 | v1.0 |
+| 版本 | v1.2 |
 | 日期 | 2026-12-17 |
 
 > 上游依据：[PRD](../01-requirements/PRD.md)、[database-design.md](./database-design.md)、[architecture.md](./architecture.md)
@@ -206,7 +206,64 @@
 
 ---
 
-## 八、用户管理模块（管理端）
+## 八、路线模块（ROUTE）
+
+> **设计约束**：路线是点位的有序编排层，**不是打卡对象**。本组接口不提供"对路线打卡"；`progress` 字段由后端基于 checkin 实时聚合返回，不新增与路线绑定的打卡记录。
+
+### 8.1 用户端（公开浏览）
+
+| 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
+|------|------|------|------|------|--------|------|
+| `/api/routes` | GET | 游客 | `workId` 可选、`keyword` 可选、`sourceType` 可选（official/user）、`page, size` | 路线列表：`id, name, workId, workTitle, summary, sourceType, stopCount, coverUrl` | 200 | 已发布路线列表，官方优先 |
+| `/api/routes/{id}` | GET | 游客 | 路径 `id` | `id, name, workId, workTitle, summary, sourceType, coverUrl, stops[{ order, locationId, name, latitude, longitude, note, checked }]` | 200 / 404 | 路线详情，按 stop_order 升序；`checked` 仅登录用户返回本人是否已打卡该站，游客恒 false |
+| `/api/routes/{id}/progress` | GET | 登录 | 路径 `id` | `{ routeId, completed, total, doneLocationIds[] }` | 200 / 404 | 本人完成度 x / N；N 自动剔除已下架成员 |
+| `/api/me/routes` | GET | 登录 | `page, size` | 路线摘要 + 本人 progress 列表 | 200 | 个人中心"我的路线"区块 |
+
+### 8.2 书友端（自建路线，SHOULD）
+
+| 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
+|------|------|------|------|------|--------|------|
+| `/api/me/routes/drafts` | POST | 登录 | `name, workId, summary, stops[{ locationId, order, note }]` | `id, status` | 201 / 400 | 保存草稿（status=0）；自动校验成员仅为已上线点位 |
+| `/api/me/routes/drafts/{id}` | PUT | 登录（本人） | 同上 | — | 200 / 403 / 404 | 修改草稿 |
+| `/api/me/routes/drafts/{id}/submit` | POST | 登录（本人） | 路径 `id` | `id, status` | 200 / 400 / 403 / 404 / 409 | 提交发布：有效成员 ≥2 才允许进入待审核；不足返回 400（EX-09） |
+| `/api/me/routes/drafts/{id}/withdraw` | POST | 登录（本人） | 路径 `id` | — | 200 / 409 | 撤回待审核草稿 |
+| `/api/me/routes` | GET | 登录 | `status` 可选 | 草稿 + 已发布自建路线，含审核意见 | 200 | 我的路线管理 |
+
+### 8.3 管理端
+
+| 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
+|------|------|------|------|------|--------|------|
+| `/api/admin/routes` | POST | ADMIN | `name, workId, summary, coverUrl, stops[{ locationId, order, note }]` | `id` | 201 / 400 | 直接创建官方路线并发布（status=2） |
+| `/api/admin/routes/{id}` | PUT | ADMIN | 同上 | — | 200 / 400 / 404 | 编辑官方路线（成员、顺序、简介） |
+| `/api/admin/routes/{id}/status` | PATCH | ADMIN | `status` 2/5 | — | 200 / 404 | 发布 / 下架官方路线 |
+| `/api/admin/routes/pending` | GET | ADMIN | `page, size` | 自建待审核路线列表 | 200 | 待审核自建路线队列 |
+| `/api/admin/routes/{id}/approve` | POST | ADMIN | `comment` 可选 | — | 200 / 404 / 409 | 自建路线通过：status=2 |
+| `/api/admin/routes/{id}/reject` | POST | ADMIN | `comment` 必填 | — | 200 / 400 / 404 / 409 | 自建路线拒绝：status=3，保留意见 |
+
+**路线详情响应示例**
+
+```json
+{
+  "code": 0,
+  "message": "ok",
+  "data": {
+    "id": 12,
+    "name": "西湖边的《江南旧事》一日游走线",
+    "workId": 3,
+    "workTitle": "江南旧事",
+    "summary": "从老茶馆出发，沿湖走到码头，最后在老宅收尾。",
+    "sourceType": 1,
+    "stops": [
+      { "order": 1, "locationId": 57, "name": "老城茶馆", "latitude": 30.2596, "longitude": 120.1302, "note": "建议上午前往", "checked": true },
+      { "order": 2, "locationId": 61, "name": "西桥码头", "latitude": 30.2612, "longitude": 120.1418, "note": null, "checked": false }
+    ]
+  }
+}
+```
+
+---
+
+## 九、用户管理模块（管理端）
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
@@ -216,16 +273,16 @@
 
 ---
 
-## 九、统计模块（管理端）
+## 十、统计模块（管理端）
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
-| `/api/admin/stats/overview` | GET | ADMIN | — | `workCount, locationCount, userCount, checkinCount, pendingCount` | 200 | 后台概览卡片 |
+| `/api/admin/stats/overview` | GET | ADMIN | — | `workCount, locationCount, userCount, checkinCount, pendingCount, routeCount` | 200 | 后台概览卡片（v1.2 增加 routeCount） |
 | `/api/admin/stats/checkins/trend` | GET | ADMIN | `months` 默认 6 | `[{ month, count }]` | 200 | 月度打卡趋势（加分项） |
 
 ---
 
-## 十、文件模块
+## 十一、文件模块
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
@@ -234,7 +291,7 @@
 
 ---
 
-## 十一、接口与需求对照
+## 十二、接口与需求对照
 
 | 需求编号 | 覆盖接口 |
 |----------|----------|
@@ -243,6 +300,8 @@
 | LC-01 ~ LC-05 | `GET /api/locations`、`/api/locations/{id}`、`/api/locations/map`、`/api/locations/hot` |
 | SB-01 ~ SB-11 | `POST /api/submissions`、`GET /api/submissions/mine`、`/withdraw`、`/similar` |
 | AR-01 ~ AR-09 | `GET /api/admin/submissions`、详情、`/approve`、`/reject`、`/batch-review` |
+| AR-10 ~ AR-11 | `POST /api/admin/routes`、`PUT /api/admin/routes/{id}`、`/status`、`/routes/pending`、`/approve`、`/reject` |
+| RT-01 ~ RT-06 | `GET /api/routes`、`/api/routes/{id}`、`/api/routes/{id}/progress`、`/api/me/routes`、`/api/me/routes/drafts`、`/submit`、`/withdraw` |
 | CI-01 ~ CI-05 | `POST /api/locations/{id}/checkins`、`GET /api/locations/{id}/checkins`、`/api/me/checkins` |
 | PF-01 ~ PF-03 | `/api/me`、`/api/submissions/mine`、`/api/me/checkins`、`/api/me/stats` |
 | AU-01 ~ AU-03 | `/api/admin/users`、`/status`、`/records` |
@@ -251,7 +310,7 @@
 
 ---
 
-## 十二、通用错误示例
+## 十三、通用错误示例
 
 ```json
 { "code": 1001, "message": "纬度不能为空", "data": null }
@@ -273,3 +332,4 @@
 |------|------|----------|
 | v1.0 | 2026-12-17 | 初版：10 个模块共 43 个接口，含统一响应、错误码与需求对照。 |
 | v1.1 | 2026-12-17 | 点位列表 / 地图接口增加 `tags`、`bbox` 参数，支持地图视野优先筛选。 |
+| v1.2 | 2026-12-17 | 新增「八、路线模块」（路线浏览 / 详情 / 完成度 / 我的路线 / 自建草稿 / 管理端审核），原八~十二章顺延为九~十三章；`stats/overview` 增加 `routeCount`；需求对照表增加 RT-01~RT-06、AR-10~AR-11 映射。 |

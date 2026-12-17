@@ -3,7 +3,7 @@
 | 项目 | ScriptWander｜纸间行迹 |
 |------|------------------------|
 | 数据库 | MySQL 8.0（InnoDB，utf8mb4） |
-| 版本 | v1.0 |
+| 版本 | v1.2 |
 | 日期 | 2026-12-17 |
 
 > 上游依据：[PRD](../01-requirements/PRD.md)、[GLOSSARY](../01-requirements/GLOSSARY.md)、[architecture.md](./architecture.md)
@@ -30,13 +30,15 @@
 
 ### 2.1 文字描述
 
-1. **用户（app_user）** 是平台主体，角色分为书友 `READER` 与管理员 `ADMIN`。一个用户可提交多条投稿、可产生多条打卡记录。
-2. **作品（work）** 是点位与投稿的归类载体。一部作品可收到多条投稿，可关联多个点位。
+1. **用户（app_user）** 是平台主体，角色分为书友 `READER` 与管理员 `ADMIN`。一个用户可提交多条投稿、可产生多条打卡记录、可创建多条路线草稿。
+2. **作品（work）** 是点位与投稿的归类载体。一部作品可收到多条投稿，可关联多个点位，也可作为路线的归属。
 3. **投稿（submission）** 由某用户针对某部作品发起，包含名称、经纬度、投稿理由、描述；一条投稿可附带多张佐证图（submission_image）。
 4. **点位（location）** 在投稿审核通过后生成，与投稿是一对零/一关系（一条投稿最多生成一个点位）。点位来源分为用户投稿与官方创建。
 5. **作品与点位是多对多关系**，通过 **location_work** 关联，支持"一个点位对应多部作品"（如跨作品取景地）。
-6. **打卡（checkin）** 由用户针对某个已上线点位发起，必须至少一张现场图片（checkin_image）；一条点位可被多名用户打卡，一名用户可打卡多个点位。
-7. **操作日志（operation_log）** 记录登录、投稿、审核、打卡、封禁等关键动作，用于追溯。
+6. **打卡（checkin）** 由用户针对某个已上线点位发起，必须至少一张现场图片（checkin_image）；一条点位可被多名用户打卡，一名用户可打卡多个点位。**打卡仅锚定单点位，不产生与路线绑定的打卡记录**。
+7. **路线（route）** 是点位的有序编排层，按人工指定顺序组合若干已上线点位（route_stop），本身不是打卡对象。官方路线由管理员维护，用户自建路线由书友提交并走与投稿相同的审核流程。
+8. **路线完成度**由 service 层在查询时实时聚合：该书友对 route_stop 中每个有效 location 的 checkin 存在性统计（已完成 x / N），不持久化、不新增打卡类型。
+9. **操作日志（operation_log）** 记录登录、投稿、审核、打卡、封禁、路线提交等关键动作，用于追溯。
 
 ### 2.2 ER 图
 
@@ -44,8 +46,10 @@
 erDiagram
     APP_USER ||--o{ SUBMISSION : "提交"
     APP_USER ||--o{ CHECKIN : "打卡"
+    APP_USER ||--o{ ROUTE : "创建（自建）"
     APP_USER ||--o{ OPERATION_LOG : "产生"
     WORK ||--o{ SUBMISSION : "接收投稿"
+    WORK ||--o{ ROUTE : "归属"
     SUBMISSION ||--o{ SUBMISSION_IMAGE : "包含佐证图"
     SUBMISSION ||--o| LOCATION : "通过后生成"
     LOCATION ||--o{ LOCATION_WORK : "归属"
@@ -54,6 +58,8 @@ erDiagram
     CHECKIN ||--o{ CHECKIN_IMAGE : "包含现场图"
     LOCATION ||--o{ LOCATION_TAG : "打标签"
     TAG ||--o{ LOCATION_TAG : "被引用"
+    ROUTE ||--o{ ROUTE_STOP : "包含有序成员"
+    LOCATION ||--o{ ROUTE_STOP : "被编入路线"
 ```
 
 ### 2.3 表清单
@@ -68,9 +74,11 @@ erDiagram
 | 6 | location_work | 点位-作品关联表 | 必需 | 支持多点位归属 |
 | 7 | checkin | 打卡记录表 | 必需 | 含打卡时间 |
 | 8 | checkin_image | 打卡现场图表 | 必需 | 一打卡多图 |
-| 9 | operation_log | 操作日志表 | 可选 | 关键操作追溯 |
-| 10 | tag | 标签表 | 可选 | 加分项：标签筛选 |
-| 11 | location_tag | 点位-标签关联表 | 可选 | 加分项 |
+| 9 | route | 路线表 | 必需（MUST） | 已上线点位的有序编排层 |
+| 10 | route_stop | 路线成员表 | 必需（MUST） | 路线与点位的有序关联 |
+| 11 | operation_log | 操作日志表 | 可选 | 关键操作追溯 |
+| 12 | tag | 标签表 | 可选 | 加分项：标签筛选 |
+| 13 | location_tag | 点位-标签关联表 | 可选 | 加分项 |
 
 ---
 
@@ -300,13 +308,91 @@ erDiagram
 
 ---
 
-### 3.9 operation_log（操作日志表，可选）
+### 3.9 route（路线表）
+
+> 路线是「点位的有序编排层」，**不是打卡对象**：本表不存在 `checkin_id` 或独立打卡记录，完成度由 service 层基于 checkin 实时聚合（已完成 x / N）。
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| name | VARCHAR(128) | 否 | — | IDX | 路线名称 |
+| work_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 归属作品 |
+| summary | VARCHAR(500) | 是 | NULL | — | 背景介绍 |
+| cover_url | VARCHAR(255) | 是 | NULL | — | 路线封面图（可选） |
+| source_type | TINYINT | 否 | 1 | IDX | 1 官方路线 / 2 用户自建 |
+| creator_id | BIGINT UNSIGNED | 是 | NULL | FK | 自建创建人（官方路线可为空） |
+| status | TINYINT | 否 | 0 | IDX | 0 草稿 / 1 待审核 / 2 已发布 / 3 审核拒绝 / 4 已撤回 / 5 已下架 |
+| stop_count | INT UNSIGNED | 否 | 0 | — | 成员数冗余（写入时同步维护） |
+| review_comment | VARCHAR(500) | 是 | NULL | — | 审核意见（拒绝时必填） |
+| reviewer_id | BIGINT UNSIGNED | 是 | NULL | FK | 审核人 |
+| reviewed_at | DATETIME | 是 | NULL | — | 审核时间 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 创建时间 |
+| updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_route_work | FK | work_id → work.id | 归属作品 |
+| fk_route_creator | FK | creator_id → app_user.id | 自建创建人 |
+| fk_route_reviewer | FK | reviewer_id → app_user.id | 审核人 |
+| idx_route_status | INDEX | status | 已发布路线列表 |
+| idx_route_work_status | INDEX | (work_id, status) | 作品详情页列出该作品路线 |
+| idx_route_creator_status | INDEX | (creator_id, status) | 个人中心"我的路线"草稿区 |
+| idx_route_name | INDEX | name | 路线名称检索 |
+
+**约束**
+
+| 名称 | 类型 | 内容 |
+|------|------|------|
+| ck_route_status | CHECK | status IN (0,1,2,3,4,5) |
+| ck_route_source | CHECK | source_type IN (1,2) |
+
+> 状态枚举与投稿保持一致的业务语义：草稿（用户未提交）→ 待审核 → 已发布；拒绝/撤回保留可查看。官方路线由管理员直接创建即 `status=2 已发布`、`source_type=1`，不经过审核队列。
+
+---
+
+### 3.10 route_stop（路线成员表）
+
+> 记录路线与点位的有序关联，`stop_order` 即人工指定的探访顺序。同一点位可出现在多条路线中。
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| route_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 所属路线 |
+| location_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 成员点位（仅可选已上线点位） |
+| stop_order | INT | 否 | — | — | 探访顺序，从 1 开始 |
+| note | VARCHAR(255) | 是 | NULL | — | 该站备注（如"建议停留 30 分钟"） |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_stop_route | FK | route_id → route.id | 级联删除随路线 |
+| fk_stop_location | FK | location_id → location.id | 点位被引用时 RESTRICT，下架由 service 处理 |
+| uk_stop_route_order | UNIQUE | (route_id, stop_order) | 同一路线内序号不重复 |
+| uk_stop_route_location | UNIQUE | (route_id, location_id) | 同一路线内同一点位不重复 |
+| idx_stop_location | INDEX | location_id | 反向查"该点位被哪些路线收录" |
+
+**关键规则**
+
+| 规则 | 说明 |
+|------|------|
+| 只允许上线点位入稿 | service 层在写入 route_stop 前校验 `location.status = 1`；未上线点位不可选（对应 PRD EX-08） |
+| 成员数下限 | 路线提交发布时，有效成员 ≥ 2 才允许 status 进入"待审核/已发布"；不足 2 时阻止提交（对应 PRD EX-09） |
+| 点位下架联动 | location 下架（status=0）时，service 在计算路线进度时将其从 N 中剔除；route_stop 行保留不删除，便于恢复后还原 |
+| 完成度实时聚合 | 查询时 `N = count(route_stop WHERE location 仍上线)`；`x = count(route_stop JOIN checkin ON user_id=? AND checkin.location_id=route_stop.location_id AND checkin.status=1)`；不持久化 x/N |
+
+---
+
+### 3.11 operation_log（操作日志表，可选）
 
 | 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
 |------|------|:------:|------|---------|------|
 | id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
 | user_id | BIGINT UNSIGNED | 是 | NULL | FK, IDX | 操作人 |
-| action | VARCHAR(32) | 否 | — | IDX | LOGIN / SUBMIT / REVIEW / CHECKIN / BAN |
+| action | VARCHAR(32) | 否 | — | IDX | LOGIN / SUBMIT / REVIEW / CHECKIN / BAN / ROUTE |
 | target_type | VARCHAR(32) | 是 | NULL | — | 目标类型 |
 | target_id | BIGINT UNSIGNED | 是 | NULL | — | 目标 ID |
 | detail | VARCHAR(500) | 是 | NULL | — | 摘要 |
@@ -315,7 +401,7 @@ erDiagram
 
 ---
 
-### 3.10 tag / location_tag（可选，加分项）
+### 3.12 tag / location_tag（可选，加分项）
 
 **tag**
 
@@ -358,6 +444,14 @@ erDiagram
 | location.source_type | 2 | 官方创建 | 管理员直接创建 |
 | checkin.status | 1 | 正常 | 正常展示 |
 | checkin.status | 0 | 隐藏 | 违规内容被隐藏 |
+| route.source_type | 1 | 官方路线 | 管理员维护，直接发布 |
+| route.source_type | 2 | 用户自建 | 书友创建，需审核 |
+| route.status | 0 | 草稿 | 书友自建未提交 |
+| route.status | 1 | 待审核 | 自建路线已提交，等待管理员审核 |
+| route.status | 2 | 已发布 | 对普通用户可见 |
+| route.status | 3 | 审核拒绝 | 需含审核意见 |
+| route.status | 4 | 已撤回 | 创建人主动撤回 |
+| route.status | 5 | 已下架 | 管理员下架，用户端不可见 |
 
 ---
 
@@ -371,6 +465,9 @@ erDiagram
 | 计数原子性 | `UPDATE location SET checkin_count = checkin_count + 1 WHERE id = ?`，避免读写竞争 |
 | 封禁不删数据 | 封禁仅改 app_user.status，历史内容保留可见（投稿人显示为已封禁用户） |
 | 下架点位 | location.status = 0；其历史打卡记录保留，但点位详情页不可访问 |
+| 路线进度实时聚合 | 不持久化 x/N；查询时按"route_stop 中 location 仍上线"为 N、"本人对这些 location 存在 status=1 的 checkin"为 x；路线本身不产生打卡记录 |
+| 路线成员有效性 | route_stop 只允许引用 location.status=1 的点位；写入前 service 校验，未上线点位候选列表不出现 |
+| 路线成员数下限 | route 提交发布（status 0→1）或管理员创建发布（status→2）时，有效成员 ≥ 2，否则拒绝（EX-09） |
 | 坐标校验 | 经纬度由 CHECK 约束 + 服务端双重校验 |
 
 ---
@@ -384,6 +481,8 @@ erDiagram
 | location | 千级 | 演示 20~100 个 |
 | submission | 万级以内 | 含历史 |
 | checkin | 十万级以内 | 演示数百 |
+| route | 百级 | 演示 2~5 条官方 + 若干自建 |
+| route_stop | 千级以内 | 每路线 3~10 站 |
 
 - 列表页统一分页（默认 10 条/页，最大 50）
 - 地图页一次最多返回 500 个点位摘要，超出按视野范围查询
@@ -397,3 +496,4 @@ erDiagram
 |------|------|----------|
 | v1.0 | 2026-12-17 | 初版：11 张表（8 必需 + 3 可选），含 ER 描述、索引、约束、状态字典。 |
 | v1.1 | 2026-12-17 | tag 表增加 `category` 字段，支持题材 / 朝代 / 体裁三类筛选（配合地图优先 UI）。 |
+| v1.2 | 2026-12-17 | 新增 route / route_stop 两张表（MUST），定义"路线 = 点位有序编排层、非打卡对象"；ER 图、表清单、状态字典、关键数据规则、容量估算同步刷新；operation_log.action 增加 ROUTE 动作。 |
