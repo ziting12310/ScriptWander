@@ -93,6 +93,8 @@ public class RouteService {
 
     private final AppUserMapper appUserMapper;
 
+    private static final String ROLE_ADMIN = "ADMIN";
+
     public PageResult<RouteBriefVO> pagePublished(RouteQuery query) {
         Integer sourceType = resolveSourceType(query.getSourceType());
         Page<Route> page = routeMapper.selectPage(new Page<>(query.getPage(), query.getSize()),
@@ -204,6 +206,14 @@ public class RouteService {
 
     @Transactional
     public RouteCreatedVO createDraft(Long userId, RouteDraftRequest request) {
+        // 角色边界：自建路线属书友产出，管理员请使用后台的官方路线创建
+        AppUser creator = appUserMapper.selectById(userId);
+        if (creator == null) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+        if (ROLE_ADMIN.equals(creator.getRole())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "管理员不参与自建路线，请使用书友账号");
+        }
         requireOnlineWork(request.getWorkId());
         validateStops(request.getStops(), false);
         LocalDateTime now = LocalDateTime.now();

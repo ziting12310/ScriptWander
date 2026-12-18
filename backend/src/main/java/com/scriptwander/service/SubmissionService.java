@@ -56,6 +56,8 @@ public class SubmissionService {
 
     private static final int SIMILAR_LIMIT = 5;
 
+    private static final String ROLE_ADMIN = "ADMIN";
+
     private final SubmissionMapper submissionMapper;
 
     private final SubmissionImageMapper submissionImageMapper;
@@ -68,6 +70,14 @@ public class SubmissionService {
 
     @Transactional
     public SubmissionCreatedVO create(Long userId, String idempotencyKey, SubmitRequest request) {
+        AppUser submitter = appUserMapper.selectById(userId);
+        if (submitter == null) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+        // 角色边界：管理员只做审核与官方内容，不参与书友投稿（避免自我审核）
+        if (ROLE_ADMIN.equals(submitter.getRole())) {
+            throw new BusinessException(ResultCode.FORBIDDEN, "管理员不参与投稿，请使用书友账号");
+        }
         if (!StringUtils.hasText(idempotencyKey)) {
             throw new BusinessException(ResultCode.PARAM_INVALID, "缺少 X-Idempotency-Key");
         }

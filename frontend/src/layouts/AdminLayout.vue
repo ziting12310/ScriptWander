@@ -81,12 +81,25 @@ async function onLogout() {
     </aside>
 
     <div class="flex min-w-0 flex-1 flex-col">
-      <header class="flex h-14 items-center justify-between border-b border-[#E3E5E8] bg-white px-4 md:px-6">
-        <span class="text-sm text-[#6B7280]">
-          {{ route.meta.title ?? '后台' }}
-        </span>
-        <div class="flex items-center gap-3 text-sm text-[#4B5563]">
-          <span>{{ displayName }}</span>
+      <header class="flex h-14 items-center justify-between gap-3 border-b border-[#E3E5E8] bg-white px-4 md:px-6">
+        <div class="flex min-w-0 items-center gap-2">
+          <span
+            class="shrink-0 rounded-full bg-[#F3EDE4] px-2 py-0.5 text-[11px] font-medium text-[#8C5E38]"
+          >
+            管理员模式
+          </span>
+          <span class="truncate text-sm text-[#6B7280]">
+            {{ route.meta.title ?? '后台' }}
+          </span>
+        </div>
+        <div class="flex shrink-0 items-center gap-3 text-sm text-[#4B5563]">
+          <RouterLink
+            to="/"
+            class="rounded-lg border border-[#E3E5E8] bg-white px-3 py-1 text-xs text-[#4B5563] no-underline transition-colors hover:bg-[#F7F8F9]"
+          >
+            返回前台
+          </RouterLink>
+          <span class="max-sm:hidden">{{ displayName }}</span>
           <button
             class="cursor-pointer rounded-lg border border-[#E3E5E8] bg-white px-3 py-1 text-xs text-[#4B5563] transition-colors hover:bg-[#F7F8F9]"
             @click="onLogout"

@@ -349,7 +349,16 @@ onBeforeUnmount(() => {
           >
             {{ isGuest ? '登录' : `${displayName} · 退出` }}
           </button>
+          <!-- 管理员不投稿：入口换成后台（前端 → 后台的唯一显式入口） -->
+          <RouterLink
+            v-if="isAdmin"
+            to="/admin"
+            class="rounded-full border border-scrollland-ink-dark px-4 py-2 text-[13px] text-scrollland-ink-dark no-underline transition-all hover:bg-scrollland-ink-dark hover:text-[#f8f4ec]"
+          >
+            管理后台
+          </RouterLink>
           <button
+            v-else
             class="rounded-full bg-scrollland-ink-dark px-4 py-2 text-[13px] text-[#f8f4ec] transition-all hover:bg-[#443c32] active:scale-95"
             @click="onSubmitSpot"
           >

@@ -434,8 +434,25 @@ onMounted(async () => {
         </dl>
       </section>
 
+      <!-- 管理员：不参与书友内容产出，只给后台入口（PRD 角色矩阵） -->
+      <section
+        v-if="isAdmin"
+        class="mt-5 rounded-2xl border border-dashed border-[#D9D0BE] bg-[#FBF8F1] px-5 py-6"
+      >
+        <p class="text-[14px] text-[#2C2620]">管理员账号不参与投稿、打卡与自建路线</p>
+        <p class="mt-1 text-[12px] leading-5 text-[#7C746A]">
+          官方点位与官方路线请在后台创建；书友投稿和打卡的审核也在后台完成。
+        </p>
+        <RouterLink
+          to="/admin"
+          class="mt-3 inline-flex items-center gap-1.5 rounded-full bg-[#2C2620] px-4 py-1.5 text-[13px] text-[#F8F4EC] no-underline transition-colors hover:bg-[#443C32]"
+        >
+          进入管理后台
+        </RouterLink>
+      </section>
+
       <!-- Tab 切换 -->
-      <div class="mt-5 flex gap-1 border-b border-[#E4DCCB]">
+      <div v-if="!isAdmin" class="mt-5 flex gap-1 border-b border-[#E4DCCB]">
         <button
           v-for="item in TABS"
           :key="item.key"
@@ -453,7 +470,7 @@ onMounted(async () => {
       </div>
 
       <!-- 我的投稿 -->
-      <section v-if="tab === 'submissions'" class="mt-4">
+      <section v-if="!isAdmin && tab === 'submissions'" class="mt-4">
         <div class="mb-3 flex flex-wrap items-center gap-1.5">
           <button
             v-for="item in STATUS_FILTERS"
@@ -531,7 +548,7 @@ onMounted(async () => {
       </section>
 
       <!-- 我的打卡 -->
-      <section v-else-if="tab === 'checkins'" class="mt-4">
+      <section v-else-if="!isAdmin && tab === 'checkins'" class="mt-4">
         <div v-if="checkinsLoading" class="flex items-center justify-center gap-2 py-16 text-[13px] text-[#7C746A]">
           <Loader2 class="h-4 w-4 animate-spin" />
           加载中…
@@ -606,7 +623,7 @@ onMounted(async () => {
       </section>
 
       <!-- 我的路线 -->
-      <section v-else class="mt-4">
+      <section v-else-if="!isAdmin" class="mt-4">
         <!-- 子页签：已发布路线进度 / 我的自建路线 -->
         <div class="mb-3 flex gap-1 border-b border-[#E4DCCB]">
           <button
