@@ -10,8 +10,8 @@
 --   2. 演示账号密码均为 123456，password 列存 BCrypt 哈希，不存明文
 --      admin  ADMIN  可登录管理端
 --      lin001 READER 可登录书友端
---   3. location.checkin_count / hotness 为演示用累计值，
---      与 checkin 明细条数不一一对应（明细仅保留 3 条用于展示）
+--   3. 不写入任何打卡记录：location.checkin_count / hotness 一律为 0，
+--      只由真实打卡操作累加（后端规则：+1 次 / +3 热度）
 --   4. 演示图片地址为示例路径，仓库中不含对应图片文件
 -- =============================================================
 
@@ -66,9 +66,9 @@ SET @work_city      = (SELECT `id` FROM `work` WHERE `title` = '从你的全世�
 -- -------------------------------------------------------------
 INSERT INTO `location`
 (`name`, `latitude`, `longitude`, `reason`, `description`, `source_type`, `submitter_id`, `status`, `checkin_count`, `hotness`) VALUES
-('茶峒渡口',         28.5673000, 109.4876000, '书中翠翠与祖父摆渡的渡口原型，位于湘西边城小镇。', '清水江边的老渡口，岸边有石阶与老树。', 2, NULL,       1, 12, 36),
-('洪崖洞江畔',       29.5628000, 106.5787000, '书中主角沿江夜行片段取景于此，吊脚楼与江水相映。', '夜间灯火通明，可俯瞰嘉陵江。', 2, NULL,       1, 8, 24),
-('先锋书店五台山店', 32.0583000, 118.7768000, '书中多次出现的城市书店，主人公在此停留。', '地下车库改造的书店，斜坡与十字架标志。', 1, @reader_id, 1, 5, 15),
+('茶峒渡口',         28.5673000, 109.4876000, '书中翠翠与祖父摆渡的渡口原型，位于湘西边城小镇。', '清水江边的老渡口，岸边有石阶与老树。', 2, NULL,       1, 0, 0),
+('洪崖洞江畔',       29.5628000, 106.5787000, '书中主角沿江夜行片段取景于此，吊脚楼与江水相映。', '夜间灯火通明，可俯瞰嘉陵江。', 2, NULL,       1, 0, 0),
+('先锋书店五台山店', 32.0583000, 118.7768000, '书中多次出现的城市书店，主人公在此停留。', '地下车库改造的书店，斜坡与十字架标志。', 1, @reader_id, 1, 0, 0),
 ('茶峒河街',         28.5691000, 109.4899000, '书中翠翠买丝线的河街。', '沿江石板街，两侧是木屋。', 2, NULL,       1, 0, 0),
 ('白塔',             28.5650000, 109.4851000, '书中结尾出现的白塔。', '渡口对岸小山包上的白塔。', 2, NULL,       1, 0, 0);
 
@@ -105,24 +105,14 @@ INSERT INTO `location_tag` (`location_id`, `tag_id`)
 SELECT @loc_xianfeng, `id` FROM `tag` WHERE `name` = '书店';
 
 -- -------------------------------------------------------------
--- 7. 打卡记录（仅书友账号，管理员按业务规则不可打卡）
+-- 7. 打卡记录：不写入任何演示打卡
+--    打卡只由真实用户在页面上操作产生，避免「我的打卡」出现编造内容
+--    location.checkin_count / hotness 由后端在打卡时累加（+1 / +3）
 -- -------------------------------------------------------------
-INSERT INTO `checkin` (`user_id`, `location_id`, `content`, `status`, `checkin_time`) VALUES
-(@reader_id, @loc_dukou,      '江水声很安静，像书里写的那样。',       1, NOW() - INTERVAL 2 DAY),
-(@reader_id, @loc_hongyadong, '夜里看吊脚楼，灯光倒映在江面。',       1, NOW() - INTERVAL 1 DAY),
-(@reader_id, @loc_dukou,      '渡口的老树还在，适合安静坐一会儿。',   1, NOW() - INTERVAL 3 HOUR);
-
-SET @checkin_first  = (SELECT `id` FROM `checkin` WHERE `user_id` = @reader_id ORDER BY `id` ASC  LIMIT 1);
-SET @checkin_second = (SELECT `id` FROM `checkin` WHERE `user_id` = @reader_id ORDER BY `id` ASC  LIMIT 1 OFFSET 1);
-SET @checkin_third  = (SELECT `id` FROM `checkin` WHERE `user_id` = @reader_id ORDER BY `id` DESC LIMIT 1);
 
 -- -------------------------------------------------------------
--- 8. 打卡图片
+-- 8. 打卡图片：随打卡明细一起由真实上传产生，此处不插入
 -- -------------------------------------------------------------
-INSERT INTO `checkin_image` (`checkin_id`, `url`, `sort_order`) VALUES
-(@checkin_first,  '/api/uploads/checkin/demo/tea.jpg',   0),
-(@checkin_second, '/api/uploads/checkin/demo/river.jpg', 0),
-(@checkin_third,  '/api/uploads/checkin/demo/tree.jpg',  0);
 
 -- -------------------------------------------------------------
 -- 9. 路线（2 条已发布官方路线 + 1 条书友草稿）

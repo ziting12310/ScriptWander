@@ -16,12 +16,6 @@ interface PendingImage {
   status: 'uploading' | 'error'
 }
 
-interface UploadResult {
-  url: string
-  name: string
-  size: number
-}
-
 const props = withDefaults(
   defineProps<{
     modelValue: string[]
@@ -95,10 +89,14 @@ async function addFiles(files: File[]) {
 async function upload(item: PendingImage) {
   item.status = 'uploading'
   const formData = new FormData()
-  formData.append('file', item.file)
+  // 后端契约：字段名必须是 files（List<MultipartFile>），单张也走同一字段
+  formData.append('files', item.file, item.name)
   try {
-    const result = await http.upload<UploadResult>('/files/images', formData)
-    emit('update:modelValue', [...props.modelValue, result.url])
+    // 后端 data 为 URL 字符串数组
+    const urls = await http.upload<string[]>('/files/images', formData)
+    const url = urls?.[0]
+    if (!url) throw new Error('上传成功但未返回图片地址')
+    emit('update:modelValue', [...props.modelValue, url])
     removePending(item.key)
   } catch (error) {
     item.status = 'error'

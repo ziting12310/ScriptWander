@@ -10,7 +10,9 @@
 --   1. 三个账号密码统一为 123456，password 列写 BCrypt 哈希，不存明文
 --   2. 脚本可重复执行：先按名称清理本脚本产生的数据，再重新写入
 --   3. 不删除 05 生成的基础作品 / 点位，只清理本脚本自己的演示记录
---   4. 演示图片为示例路径，仓库中不含对应图片文件
+--   4. 不写入任何打卡记录与打卡图片：checkin_count / hotness 一律为 0，
+--      只由真实打卡累加（后端规则：+1 次 / +3 热度）
+--   5. 演示图片为示例路径，仓库中不含对应图片文件
 -- =============================================================
 
 USE `scriptwander`;
@@ -69,7 +71,7 @@ SET @work_city      = (SELECT `id` FROM `work` WHERE `title` = '从你的全世�
 INSERT INTO `location`
 (`name`, `latitude`, `longitude`, `reason`, `description`, `source_type`, `submitter_id`, `status`, `checkin_count`, `hotness`)
 SELECT '茶峒渡口', 28.5673000, 109.4876000, '书中翠翠与祖父摆渡的渡口原型，位于湘西边城小镇。',
-       '清水江边的老渡口，岸边有石阶与老树。', 2, NULL, 1, 12, 36
+       '清水江边的老渡口，岸边有石阶与老树。', 2, NULL, 1, 0, 0
 WHERE NOT EXISTS (SELECT 1 FROM `location` WHERE `name` = '茶峒渡口');
 
 INSERT INTO `location`
@@ -87,7 +89,7 @@ WHERE NOT EXISTS (SELECT 1 FROM `location` WHERE `name` = '白塔');
 INSERT INTO `location`
 (`name`, `latitude`, `longitude`, `reason`, `description`, `source_type`, `submitter_id`, `status`, `checkin_count`, `hotness`)
 SELECT '洪崖洞江畔', 29.5628000, 106.5787000, '书中主角沿江夜行片段取景于此，吊脚楼与江水相映。',
-       '夜间灯火通明，可俯瞰嘉陵江。', 2, NULL, 1, 8, 24
+       '夜间灯火通明，可俯瞰嘉陵江。', 2, NULL, 1, 0, 0
 WHERE NOT EXISTS (SELECT 1 FROM `location` WHERE `name` = '洪崖洞江畔');
 
 SET @loc_dukou      = (SELECT `id` FROM `location` WHERE `name` = '茶峒渡口'   LIMIT 1);
@@ -202,11 +204,11 @@ INSERT INTO `location`
 VALUES
 ('翠翠岛', 28.5660000, 109.4860000,
  '书中翠翠常去的江心小岛，渡口对岸即是。', '岛上竹林成片，石阶通向小山顶。',
- 1, @reader, (SELECT `id` FROM `submission` WHERE `idempotency_token` = 'demo-reader-approved-001'), 1, 1, 3),
+ 1, @reader, (SELECT `id` FROM `submission` WHERE `idempotency_token` = 'demo-reader-approved-001'), 1, 0, 0),
 
 ('江边旧书摊', 29.5580000, 106.5800000,
  '书中写到主角在江边旧书摊翻到一本旧书，位置与这里吻合。', '摊主傍晚出摊，主要卖旧文学书。',
- 1, @banned, (SELECT `id` FROM `submission` WHERE `idempotency_token` = 'demo-banned-approved-001'), 1, 1, 3);
+ 1, @banned, (SELECT `id` FROM `submission` WHERE `idempotency_token` = 'demo-banned-approved-001'), 1, 0, 0);
 
 SET @loc_cuicui = (SELECT `id` FROM `location` WHERE `name` = '翠翠岛'       LIMIT 1);
 SET @loc_books  = (SELECT `id` FROM `location` WHERE `name` = '江边旧书摊' LIMIT 1);
@@ -221,32 +223,10 @@ INSERT INTO `location_tag` (`location_id`, `tag_id`)
 SELECT @loc_books, `id` FROM `tag` WHERE `name` = '书店';
 
 -- -------------------------------------------------------------
--- 7. 打卡（管理员按角色矩阵不产生打卡）
---    demo_reader：翠翠岛 / 茶峒渡口 / 洪崖洞江畔
---        → 官方路线「边城水岸三站」进度 1/3；「城市夜行两站」进度 1/2
---    demo_banned：江边旧书摊（封禁后记录仍保留展示）
+-- 7. 打卡：不写入任何演示打卡与打卡图片
+--    三个账号的「我的打卡」初始为空，路线完成度从 0 开始，
+--    数据只在真实打卡操作后出现（后端累加 checkin_count +1 / hotness +3）
 -- -------------------------------------------------------------
-INSERT INTO `checkin` (`user_id`, `location_id`, `content`, `status`, `checkin_time`) VALUES
-(@reader, @loc_cuicui,      '岛上很静，风吹竹林的声音和书里写的一样。', 1, NOW() - INTERVAL 5 HOUR),
-(@reader, @loc_dukou,       '渡口的老树还在，适合安静坐一会儿。',       1, NOW() - INTERVAL 1 DAY),
-(@reader, @loc_hongyadong,  '夜里看吊脚楼，灯光倒映在江面。',           1, NOW() - INTERVAL 2 DAY),
-(@banned, @loc_books,       '在地下书店的斜坡上站了很久。',             1, NOW() - INTERVAL 3 DAY);
-
-INSERT INTO `checkin_image` (`checkin_id`, `url`, `sort_order`)
-SELECT `id`, '/api/uploads/checkin/demo/cuicui.jpg', 0 FROM `checkin`
-WHERE `user_id` = @reader AND `location_id` = @loc_cuicui;
-
-INSERT INTO `checkin_image` (`checkin_id`, `url`, `sort_order`)
-SELECT `id`, '/api/uploads/checkin/demo/dukou.jpg', 0 FROM `checkin`
-WHERE `user_id` = @reader AND `location_id` = @loc_dukou;
-
-INSERT INTO `checkin_image` (`checkin_id`, `url`, `sort_order`)
-SELECT `id`, '/api/uploads/checkin/demo/river.jpg', 0 FROM `checkin`
-WHERE `user_id` = @reader AND `location_id` = @loc_hongyadong;
-
-INSERT INTO `checkin_image` (`checkin_id`, `url`, `sort_order`)
-SELECT `id`, '/api/uploads/checkin/demo/books.jpg', 0 FROM `checkin`
-WHERE `user_id` = @banned AND `location_id` = @loc_books;
 
 -- -------------------------------------------------------------
 -- 8. 路线
@@ -287,8 +267,10 @@ INSERT INTO `route_stop` (`route_id`, `location_id`, `stop_order`, `note`) VALUE
 --   FROM `route` `r` LEFT JOIN `route_stop` `rs` ON `rs`.`route_id` = `r`.`id`
 --  WHERE `r`.`name` IN ('我的江边散步', '河街到白塔', '翠翠岛半日线')
 --  GROUP BY `r`.`id`;
--- 打卡数（预期 demo_reader 3 条 / demo_banned 1 条 / demo_admin 0 条）
+-- 打卡与计数（预期：打卡 0 条；所有点位 checkin_count = 0、hotness = 0）
 -- SELECT `u`.`username`, COUNT(`c`.`id`) AS `checkins`
 --   FROM `app_user` `u` LEFT JOIN `checkin` `c` ON `c`.`user_id` = `u`.`id`
 --  WHERE `u`.`username` IN ('demo_reader', 'demo_admin', 'demo_banned')
 --  GROUP BY `u`.`id`;
+-- SELECT `name`, `checkin_count`, `hotness` FROM `location`
+--  WHERE `checkin_count` <> 0 OR `hotness` <> 0;
