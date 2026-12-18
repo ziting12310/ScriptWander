@@ -14,9 +14,9 @@ import {
   Loader2,
   MapPin,
   PenLine,
+  Plus,
   Route as RouteIcon,
   Trash2,
-  UserRound,
 } from 'lucide-vue-next'
 import PageLayout from '@/components/common/PageLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
@@ -24,15 +24,24 @@ import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { deleteMyCheckin, fetchMyCheckins, fetchProfile, fetchUserStats } from '@/api/profile'
 import { fetchMySubmissions, withdrawSubmission } from '@/api/submissions'
+import { fetchMyRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
 import { showToast } from '@/composables/useToast'
 import { formatDate, formatDateTime } from '@/utils/datetime'
 import type { ProfileInfo } from '@/api/profile'
-import type { MyCheckin, SubmissionBrief, SubmissionStatus, UserStats } from '@/types'
+import type {
+  MyCheckin,
+  MyRoute,
+  RouteStatus,
+  SubmissionBrief,
+  SubmissionStatus,
+  UserStats,
+} from '@/types'
 
 type TabKey = 'submissions' | 'checkins' | 'routes'
 
 const SUB_PAGE_SIZE = 8
 const CHECKIN_PAGE_SIZE = 8
+const ROUTE_PAGE_SIZE = 6
 
 const STATUS_META: Record<SubmissionStatus, { label: string; cls: string }> = {
   0: { label: '待审核', cls: 'bg-[#E0C6A8]/50 text-[#8C5E38]' },
@@ -48,6 +57,15 @@ const STATUS_FILTERS: { label: string; value: SubmissionStatus | undefined }[] =
   { label: '已拒绝', value: 2 },
   { label: '已撤回', value: 3 },
 ]
+
+const ROUTE_STATUS_META: Record<RouteStatus, { label: string; cls: string }> = {
+  0: { label: '草稿', cls: 'bg-[#9AA29C]/15 text-[#7C746A]' },
+  1: { label: '待审核', cls: 'bg-[#E0C6A8]/50 text-[#8C5E38]' },
+  2: { label: '已发布', cls: 'bg-[#4F7A5A]/12 text-[#4F7A5A]' },
+  3: { label: '已拒绝', cls: 'bg-[#8F3626]/10 text-[#8F3626]' },
+  4: { label: '已撤回', cls: 'bg-[#9AA29C]/15 text-[#7C746A]' },
+  5: { label: '已下架', cls: 'bg-[#9AA29C]/15 text-[#7C746A]' },
+}
 
 const TABS: { key: TabKey; label: string; icon: typeof PenLine }[] = [
   { key: 'submissions', label: '我的投稿', icon: PenLine },
@@ -75,8 +93,15 @@ const checkinTotal = ref(0)
 const checkinPage = ref(1)
 const checkinsLoading = ref(false)
 
+const myRoutes = ref<MyRoute[]>([])
+const routeTotal = ref(0)
+const routePage = ref(1)
+const routesLoading = ref(false)
+
 const withdrawTarget = ref<SubmissionBrief | null>(null)
 const deleteTarget = ref<MyCheckin | null>(null)
+const routeSubmitTarget = ref<MyRoute | null>(null)
+const routeWithdrawTarget = ref<MyRoute | null>(null)
 const acting = ref(false)
 
 const initial = computed(() => (profile.value?.username ?? '书').slice(0, 1))
@@ -138,6 +163,59 @@ function switchTab(next: TabKey) {
   void router.replace({ query: { ...route.query, tab: next } })
   if (next === 'submissions' && !submissions.value.length) void loadSubmissions()
   if (next === 'checkins' && !checkins.value.length) void loadCheckins()
+  if (next === 'routes' && !myRoutes.value.length) void loadRoutes()
+}
+
+async function loadRoutes() {
+  routesLoading.value = true
+  try {
+    const result = await fetchMyRoutes({ page: routePage.value, size: ROUTE_PAGE_SIZE })
+    myRoutes.value = result.list
+    routeTotal.value = result.total
+  } catch (error) {
+    myRoutes.value = []
+    routeTotal.value = 0
+    showToast(error instanceof Error ? error.message : '我的路线加载失败', 'error')
+  } finally {
+    routesLoading.value = false
+  }
+}
+
+function changeRoutePage(page: number) {
+  routePage.value = page
+  void loadRoutes()
+}
+
+async function confirmSubmitRoute() {
+  const target = routeSubmitTarget.value
+  if (!target || acting.value) return
+  acting.value = true
+  try {
+    await submitRouteDraft(target.id)
+    showToast('已提交审核', 'success')
+    await loadRoutes()
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : '提交失败', 'error')
+  } finally {
+    acting.value = false
+    routeSubmitTarget.value = null
+  }
+}
+
+async function confirmWithdrawRoute() {
+  const target = routeWithdrawTarget.value
+  if (!target || acting.value) return
+  acting.value = true
+  try {
+    await withdrawRouteDraft(target.id)
+    showToast('已撤回该路线', 'success')
+    await loadRoutes()
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : '撤回失败', 'error')
+  } finally {
+    acting.value = false
+    routeWithdrawTarget.value = null
+  }
 }
 
 function changeStatus(value: SubmissionStatus | undefined) {
@@ -202,7 +280,8 @@ onMounted(async () => {
   tab.value = normalizeTab(route.query.tab)
   await loadProfile()
   if (tab.value === 'checkins') await loadCheckins()
-  else if (tab.value === 'submissions') await loadSubmissions()
+  else if (tab.value === 'routes') await loadRoutes()
+  else await loadSubmissions()
 })
 </script>
 
@@ -460,16 +539,121 @@ onMounted(async () => {
 
       <!-- 我的路线 -->
       <section v-else class="mt-4">
+        <div class="mb-3 flex items-center justify-between">
+          <span class="text-[11px] text-[#9AA29C]">共 {{ routeTotal }} 条自建路线</span>
+          <RouterLink
+            to="/routes/new"
+            class="flex items-center gap-1 rounded-full border border-[#D9D0BE] px-3 py-1 text-[12px] text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
+          >
+            <Plus class="h-3 w-3" />
+            新建路线
+          </RouterLink>
+        </div>
+
+        <div v-if="routesLoading" class="flex items-center justify-center gap-2 py-16 text-[13px] text-[#7C746A]">
+          <Loader2 class="h-4 w-4 animate-spin" />
+          加载中…
+        </div>
+
+        <template v-else-if="myRoutes.length">
+          <ul class="space-y-3">
+            <li
+              v-for="item in myRoutes"
+              :key="item.id"
+              class="rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] px-5 py-4"
+            >
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[15px] font-medium text-[#2C2620]">{{ item.name }}</span>
+                <span class="rounded-[2px] px-1.5 py-0.5 text-[11px]" :class="ROUTE_STATUS_META[item.status].cls">
+                  {{ ROUTE_STATUS_META[item.status].label }}
+                </span>
+                <span class="text-[11px] text-[#9AA29C]">{{ item.stopCount }} 个站点</span>
+                <span v-if="item.workTitle" class="ml-auto text-[12px] text-[#7C746A]">
+                  《{{ item.workTitle }}》
+                </span>
+              </div>
+
+              <p v-if="item.summary" class="mt-1 line-clamp-2 text-[12px] leading-5 text-[#5A625F]">
+                {{ item.summary }}
+              </p>
+
+              <div class="mt-2">
+                <div class="flex items-center justify-between text-[11px] text-[#9AA29C]">
+                  <span>走访进度</span>
+                  <span class="text-[#B0472F]">
+                    已完成 {{ item.progress.completed }} / {{ item.progress.total }}
+                  </span>
+                </div>
+                <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E8E0CF]">
+                  <div
+                    class="h-full rounded-full bg-[#B0472F] transition-all"
+                    :style="{
+                      width: `${item.progress.total ? Math.round((item.progress.completed / item.progress.total) * 100) : 0}%`,
+                    }"
+                  ></div>
+                </div>
+              </div>
+
+              <p
+                v-if="item.status === 3 && item.reviewComment"
+                class="mt-2 rounded-lg border border-[#E3C4BC] bg-[#F8ECE8] px-3 py-2 text-[12px] leading-5 text-[#8F3626]"
+              >
+                拒绝理由：{{ item.reviewComment }}
+              </p>
+
+              <div class="mt-2 flex flex-wrap justify-end gap-2">
+                <RouterLink
+                  v-if="item.status === 0"
+                  :to="`/routes/${item.id}/edit`"
+                  class="rounded-full border border-[#D9D0BE] px-3 py-1 text-[12px] text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
+                >
+                  编辑草稿
+                </RouterLink>
+                <button
+                  v-if="item.status === 0 && item.stopCount >= 2"
+                  class="cursor-pointer rounded-full bg-[#B0472F] px-3 py-1 text-[12px] text-[#F8F4EC] transition-colors hover:bg-[#9A3C27]"
+                  @click="routeSubmitTarget = item"
+                >
+                  提交审核
+                </button>
+                <button
+                  v-if="item.status === 1"
+                  class="cursor-pointer rounded-full border border-[#D9D0BE] px-3 py-1 text-[12px] text-[#7C746A] transition-colors hover:border-[#8F3626] hover:text-[#8F3626]"
+                  @click="routeWithdrawTarget = item"
+                >
+                  撤回审核
+                </button>
+                <RouterLink
+                  v-if="item.status === 2"
+                  :to="`/routes/${item.id}`"
+                  class="rounded-full border border-[#3C4F4E]/40 px-3 py-1 text-[12px] text-[#3C4F4E] no-underline transition-colors hover:bg-[#3C4F4E] hover:text-[#F8F4EC]"
+                >
+                  查看路线
+                </RouterLink>
+              </div>
+            </li>
+          </ul>
+
+          <div class="mt-4">
+            <Pagination
+              :page="routePage"
+              :size="ROUTE_PAGE_SIZE"
+              :total="routeTotal"
+              @update:page="changeRoutePage"
+            />
+          </div>
+        </template>
+
         <EmptyState
-          title="我的路线即将开放"
-          description="路线功能正在整理中，开放后可在这里查看已完成的站点进度与自建路线审核状态。"
+          v-else
+          title="还没有自建路线"
+          description="挑几个书中地点串成走线，提交审核后就能分享给其他书友。"
         >
           <RouterLink
-            to="/"
-            class="mt-1 flex items-center gap-1 rounded-full border border-[#D9D0BE] px-5 py-2 text-sm text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
+            to="/routes/new"
+            class="mt-1 rounded-full bg-[#2C2620] px-5 py-2 text-sm text-[#F8F4EC] no-underline transition-colors hover:bg-[#443C32]"
           >
-            <UserRound class="h-3.5 w-3.5" />
-            先去地图走走
+            新建路线
           </RouterLink>
         </EmptyState>
       </section>
@@ -499,6 +683,31 @@ onMounted(async () => {
       @update:open="(value) => { if (!value) deleteTarget = null }"
       @confirm="confirmDeleteCheckin"
       @cancel="deleteTarget = null"
+    />
+
+    <!-- 提交路线审核确认 -->
+    <ConfirmDialog
+      :open="routeSubmitTarget !== null"
+      title="提交路线审核？"
+      :message="`「${routeSubmitTarget?.name ?? ''}」提交后进入待审核，审核期间不可编辑。`"
+      confirm-text="提交审核"
+      cancel-text="取消"
+      @update:open="(value) => { if (!value) routeSubmitTarget = null }"
+      @confirm="confirmSubmitRoute"
+      @cancel="routeSubmitTarget = null"
+    />
+
+    <!-- 撤回路线确认 -->
+    <ConfirmDialog
+      :open="routeWithdrawTarget !== null"
+      title="撤回这条路线？"
+      :message="`撤回后「${routeWithdrawTarget?.name ?? ''}」将退出审核队列，状态变为已撤回。`"
+      confirm-text="确认撤回"
+      cancel-text="再想想"
+      danger
+      @update:open="(value) => { if (!value) routeWithdrawTarget = null }"
+      @confirm="confirmWithdrawRoute"
+      @cancel="routeWithdrawTarget = null"
     />
   </PageLayout>
 </template>

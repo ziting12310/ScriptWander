@@ -29,6 +29,7 @@ import com.scriptwander.vo.MyRouteVO;
 import com.scriptwander.vo.RouteBriefVO;
 import com.scriptwander.vo.RouteCreatedVO;
 import com.scriptwander.vo.RouteDetailVO;
+import com.scriptwander.vo.RouteDraftDetailVO;
 import com.scriptwander.vo.RouteProgressVO;
 import com.scriptwander.vo.RouteStopVO;
 import lombok.RequiredArgsConstructor;
@@ -162,6 +163,42 @@ public class RouteService {
             return vo;
         }).toList();
         return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 我的路线草稿详情：供草稿编辑页回填（含全部成员站点，已下架点位标记 offline）
+     */
+    public RouteDraftDetailVO draftDetail(Long userId, Long id) {
+        Route route = routeMapper.selectById(id);
+        if (route == null || !isUserRoute(route) || !userId.equals(route.getCreatorId())) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "路线不存在");
+        }
+        RouteDraftDetailVO vo = new RouteDraftDetailVO();
+        vo.fill(route, workTitleOf(route.getWorkId()));
+        vo.setStatus(route.getStatus());
+        vo.setReviewComment(route.getReviewComment());
+        List<RouteStop> stops = stopsOf(id);
+        Map<Long, Location> locations = locationsOf(stops);
+        List<RouteStopVO> stopVOs = new ArrayList<>();
+        for (RouteStop stop : stops) {
+            Location location = locations.get(stop.getLocationId());
+            RouteStopVO stopVO = new RouteStopVO();
+            stopVO.setOrder(stop.getStopOrder());
+            stopVO.setLocationId(stop.getLocationId());
+            stopVO.setNote(stop.getNote());
+            stopVO.setChecked(false);
+            if (location != null) {
+                stopVO.setName(location.getName());
+                stopVO.setLatitude(location.getLatitude());
+                stopVO.setLongitude(location.getLongitude());
+            }
+            stopVO.setOffline(location == null
+                    || !Integer.valueOf(LOCATION_ONLINE).equals(location.getStatus()));
+            stopVOs.add(stopVO);
+        }
+        vo.setStops(stopVOs);
+        vo.setStopCount(stopVOs.size());
+        return vo;
     }
 
     @Transactional
@@ -467,6 +504,18 @@ public class RouteService {
                         .in(Location::getId, locationIds)
                         .eq(Location::getStatus, LOCATION_ONLINE))
                 .stream().collect(Collectors.toMap(Location::getId, location -> location));
+    }
+
+    /**
+     * 按 ID 批量取点位（不过滤上下架，草稿编辑需要看到已下架成员）
+     */
+    private Map<Long, Location> locationsOf(List<RouteStop> stops) {
+        if (stops.isEmpty()) {
+            return Map.of();
+        }
+        List<Long> locationIds = stops.stream().map(RouteStop::getLocationId).distinct().toList();
+        return locationMapper.selectBatchIds(locationIds).stream()
+                .collect(Collectors.toMap(Location::getId, location -> location));
     }
 
     private Set<Long> checkedLocationIds(Long userId, Collection<Long> locationIds) {

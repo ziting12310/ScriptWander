@@ -23,4 +23,9 @@ public class RouteStopVO {
     private String note;
 
     private Boolean checked;
+
+    /**
+     * 仅「我的草稿详情」返回：成员点位已下架 / 不存在时为 true
+     */
+    private Boolean offline;
 }

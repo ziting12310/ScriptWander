@@ -8,6 +8,7 @@ import com.scriptwander.service.RouteService;
 import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.MyRouteVO;
 import com.scriptwander.vo.RouteCreatedVO;
+import com.scriptwander.vo.RouteDraftDetailVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -37,6 +38,12 @@ public class MyRouteController {
     @GetMapping
     public Result<PageResult<MyRouteVO>> mine(MyRouteQuery query) {
         return Result.ok(routeService.pageMine(SecurityUtils.currentUserId(), query));
+    }
+
+    @Operation(summary = "我的路线草稿详情（编辑页回填）")
+    @GetMapping("/drafts/{id}")
+    public Result<RouteDraftDetailVO> draftDetail(@PathVariable Long id) {
+        return Result.ok(routeService.draftDetail(SecurityUtils.currentUserId(), id));
     }
 
     @Operation(summary = "新建路线草稿")

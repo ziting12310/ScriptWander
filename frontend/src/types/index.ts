@@ -162,6 +162,69 @@ export interface PageResult<T> {
   size: number
 }
 
+/** 路线来源：1 官方 / 2 书友自建 */
+export type RouteSourceType = 1 | 2
+
+/** 路线状态：0 草稿 / 1 待审核 / 2 已发布 / 3 已拒绝 / 4 已撤回 / 5 已下架 */
+export type RouteStatus = 0 | 1 | 2 | 3 | 4 | 5
+
+/** 路线摘要（对应 RouteBriefVO） */
+export interface RouteBrief {
+  id: number
+  name: string
+  workId: number
+  workTitle: string | null
+  summary: string | null
+  sourceType: RouteSourceType
+  stopCount: number
+  coverUrl: string | null
+}
+
+/** 路线成员站点（对应 RouteStopVO） */
+export interface RouteStop {
+  order: number
+  locationId: number
+  name: string | null
+  latitude: number | null
+  longitude: number | null
+  note: string | null
+  checked: boolean
+  /** 仅草稿详情返回：成员点位已下架 / 不存在 */
+  offline?: boolean | null
+}
+
+/** 路线详情（对应 RouteDetailVO） */
+export interface RouteDetail extends RouteBrief {
+  stops: RouteStop[]
+}
+
+/** 我的路线草稿详情（对应 RouteDraftDetailVO） */
+export interface RouteDraftDetail extends RouteDetail {
+  status: RouteStatus
+  reviewComment: string | null
+}
+
+/** 路线完成度（对应 RouteProgressVO，实时聚合） */
+export interface RouteProgress {
+  routeId: number
+  completed: number
+  total: number
+  doneLocationIds: number[]
+}
+
+/** 我的路线（对应 MyRouteVO） */
+export interface MyRoute extends RouteBrief {
+  status: RouteStatus
+  reviewComment: string | null
+  progress: RouteProgress
+}
+
+/** 路线创建 / 提交结果（对应 RouteCreatedVO） */
+export interface RouteCreated {
+  id: number
+  status: RouteStatus
+}
+
 /** 地图筛选条件：标签 ID + 所属作品 */
 export interface MapFilters {
   tagIds: number[]

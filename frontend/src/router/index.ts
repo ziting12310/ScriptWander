@@ -24,7 +24,6 @@ declare module 'vue-router' {
   }
 }
 
-const Placeholder = () => import('@/views/Placeholder.vue')
 const AdminPlaceholder = () => import('@/views/admin/AdminPlaceholder.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
 const LocationDetail = () => import('@/views/LocationDetail.vue')
@@ -33,6 +32,9 @@ const Submit = () => import('@/views/Submit.vue')
 const Profile = () => import('@/views/Profile.vue')
 const WorkLibrary = () => import('@/views/WorkLibrary.vue')
 const WorkDetail = () => import('@/views/WorkDetail.vue')
+const RouteLibrary = () => import('@/views/RouteLibrary.vue')
+const RouteDetail = () => import('@/views/RouteDetail.vue')
+const RouteEditor = () => import('@/views/RouteEditor.vue')
 
 const routes: RouteRecordRaw[] = [
   // ── 用户端 ──────────────────────────────────────────────
@@ -62,24 +64,24 @@ const routes: RouteRecordRaw[] = [
     component: Submit,
     meta: { title: '投稿点位', requiresAuth: true },
   },
-  { path: '/routes', name: 'routes', component: Placeholder, meta: { title: '路线', phase: '阶段 3' } },
+  { path: '/routes', name: 'routes', component: RouteLibrary, meta: { title: '路线' } },
   {
     path: '/routes/new',
     name: 'route-new',
-    component: Placeholder,
-    meta: { title: '新建路线', phase: '阶段 3', requiresAuth: true },
+    component: RouteEditor,
+    meta: { title: '新建路线', requiresAuth: true },
   },
   {
     path: '/routes/:id',
     name: 'route-detail',
-    component: Placeholder,
-    meta: { title: '路线详情', phase: '阶段 3' },
+    component: RouteDetail,
+    meta: { title: '路线详情' },
   },
   {
     path: '/routes/:id/edit',
     name: 'route-edit',
-    component: Placeholder,
-    meta: { title: '编辑路线', phase: '阶段 3', requiresAuth: true },
+    component: RouteEditor,
+    meta: { title: '编辑路线', requiresAuth: true },
   },
   {
     path: '/profile',

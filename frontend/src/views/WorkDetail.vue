@@ -9,9 +9,10 @@ import PageLayout from '@/components/common/PageLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import WorkCover from '@/components/work/WorkCover.vue'
 import { fetchWorkDetail } from '@/api/works'
+import { fetchRoutes } from '@/api/routes'
 import { ApiError } from '@/api/http'
 import { useAuth } from '@/composables/useAuth'
-import type { WorkDetail } from '@/types'
+import type { RouteBrief, WorkDetail } from '@/types'
 
 const route = useRoute()
 const router = useRouter()
@@ -21,6 +22,7 @@ const work = ref<WorkDetail | null>(null)
 const loading = ref(true)
 const errorMessage = ref('')
 const summaryExpanded = ref(false)
+const routes = ref<RouteBrief[]>([])
 
 const id = computed(() => Number(route.params.id))
 const locations = computed(() => work.value?.locations ?? [])
@@ -31,13 +33,25 @@ async function load() {
   loading.value = true
   errorMessage.value = ''
   summaryExpanded.value = false
+  routes.value = []
   try {
     work.value = await fetchWorkDetail(id.value)
+    void loadRoutes()
   } catch (error) {
     work.value = null
     errorMessage.value = error instanceof ApiError ? error.message : '作品加载失败，请稍后重试'
   } finally {
     loading.value = false
+  }
+}
+
+/** 该作品的已发布路线（入口区块，失败时静默隐藏） */
+async function loadRoutes() {
+  try {
+    const result = await fetchRoutes({ workId: id.value, page: 1, size: 3 })
+    routes.value = result.list
+  } catch {
+    routes.value = []
   }
 }
 
@@ -152,6 +166,34 @@ watch(id, load)
             去投稿
           </button>
         </EmptyState>
+      </section>
+
+      <!-- 该作品路线（P-10 入口） -->
+      <section v-if="routes.length" class="mt-6">
+        <div class="mb-3 flex items-baseline justify-between">
+          <h2 class="font-display text-[18px] text-[#2C2620]">该作品路线</h2>
+          <RouterLink
+            :to="{ path: '/routes', query: { workId: String(id) } }"
+            class="text-[12px] text-[#3C4F4E] no-underline transition-opacity hover:opacity-70"
+          >
+            全部路线 →
+          </RouterLink>
+        </div>
+        <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          <RouterLink
+            v-for="item in routes"
+            :key="item.id"
+            :to="`/routes/${item.id}`"
+            class="flex items-center gap-2 rounded-xl border border-[#E4DCCB] bg-[#FBF8F1] px-4 py-3 no-underline transition-colors hover:border-[#3C4F4E]"
+          >
+            <MapPin class="h-4 w-4 shrink-0 text-[#B0472F]" />
+            <div class="min-w-0 flex-1">
+              <p class="font-display truncate text-[14px] text-[#2C2620]">{{ item.name }}</p>
+              <p class="text-[11px] text-[#9AA29C]">{{ item.stopCount }} 个站点</p>
+            </div>
+            <ChevronLeft class="h-4 w-4 shrink-0 rotate-180 text-[#9AA29C]" />
+          </RouterLink>
+        </div>
       </section>
     </template>
   </PageLayout>
