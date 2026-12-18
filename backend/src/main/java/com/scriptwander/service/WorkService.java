@@ -1,11 +1,15 @@
 package com.scriptwander.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.ResultCode;
+import com.scriptwander.dto.AdminWorkQuery;
 import com.scriptwander.dto.WorkQuery;
+import com.scriptwander.dto.WorkRequest;
 import com.scriptwander.entity.Location;
 import com.scriptwander.entity.LocationWork;
 import com.scriptwander.entity.Work;
@@ -13,6 +17,7 @@ import com.scriptwander.exception.BusinessException;
 import com.scriptwander.mapper.LocationMapper;
 import com.scriptwander.mapper.LocationWorkMapper;
 import com.scriptwander.mapper.WorkMapper;
+import com.scriptwander.vo.AdminWorkVO;
 import com.scriptwander.vo.LocationBriefVO;
 import com.scriptwander.vo.WorkDetailVO;
 import com.scriptwander.vo.WorkVO;
@@ -20,6 +25,7 @@ import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
+import java.time.LocalDateTime;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.List;
@@ -33,6 +39,8 @@ import java.util.Map;
 public class WorkService {
 
     private static final int STATUS_ONLINE = 1;
+
+    private static final int STATUS_OFFLINE = 0;
 
     private static final int HOT_LIMIT_DEFAULT = 6;
 
@@ -87,6 +95,104 @@ public class WorkService {
                 .limit(size)
                 .map(work -> WorkVO.of(work, locationCount(stats, work.getId())))
                 .toList();
+    }
+
+    /**
+     * 管理端作品列表：含下架作品与状态筛选
+     */
+    public PageResult<AdminWorkVO> pageAdmin(AdminWorkQuery query) {
+        LambdaQueryWrapper<Work> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(query.getKeyword())) {
+            String keyword = query.getKeyword().trim();
+            wrapper.and(w -> w.like(Work::getTitle, keyword).or().like(Work::getAuthor, keyword));
+        }
+        wrapper.eq(query.getStatus() != null, Work::getStatus, query.getStatus())
+                .orderByDesc(Work::getCreatedAt)
+                .orderByDesc(Work::getId);
+        Page<Work> page = workMapper.selectPage(new Page<>(query.getPage(), query.getSize()), wrapper);
+        Map<Long, Long> counts = locationCounts(page.getRecords().stream().map(Work::getId).toList());
+        List<AdminWorkVO> list = page.getRecords().stream()
+                .map(work -> AdminWorkVO.of(work, counts.getOrDefault(work.getId(), 0L)))
+                .toList();
+        return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 新建作品：默认上线
+     */
+    public Long createWork(Long operatorId, WorkRequest request) {
+        LocalDateTime now = LocalDateTime.now();
+        Work work = new Work();
+        work.setTitle(request.getTitle().trim());
+        work.setAuthor(request.getAuthor().trim());
+        work.setCoverUrl(request.getCoverUrl());
+        work.setSummary(request.getSummary());
+        work.setStatus(STATUS_ONLINE);
+        work.setCreatedBy(operatorId);
+        work.setCreatedAt(now);
+        work.setUpdatedAt(now);
+        workMapper.insert(work);
+        return work.getId();
+    }
+
+    public void updateWork(Long id, WorkRequest request) {
+        Work work = requireWork(id);
+        work.setTitle(request.getTitle().trim());
+        work.setAuthor(request.getAuthor().trim());
+        work.setCoverUrl(request.getCoverUrl());
+        work.setSummary(request.getSummary());
+        work.setUpdatedAt(LocalDateTime.now());
+        workMapper.updateById(work);
+    }
+
+    /**
+     * 作品上架 / 下架
+     */
+    public void updateWorkStatus(Long id, Integer status) {
+        if (status == null || (status != STATUS_ONLINE && status != STATUS_OFFLINE)) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, "状态仅支持 1 上架 / 0 下架");
+        }
+        requireWork(id);
+        workMapper.update(null, new LambdaUpdateWrapper<Work>()
+                .eq(Work::getId, id)
+                .set(Work::getStatus, status)
+                .set(Work::getUpdatedAt, LocalDateTime.now()));
+    }
+
+    private Work requireWork(Long id) {
+        Work work = workMapper.selectById(id);
+        if (work == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "作品不存在");
+        }
+        return work;
+    }
+
+    /**
+     * 按作品统计关联点位数量（不过滤点位上下架，管理端展示全部）
+     */
+    private Map<Long, Long> locationCounts(List<Long> workIds) {
+        if (workIds.isEmpty()) {
+            return Map.of();
+        }
+        Map<Long, Long> counts = new HashMap<>();
+        for (Map<String, Object> row : locationWorkMapper.selectMaps(new QueryWrapper<LocationWork>()
+                .select("work_id AS workId", "COUNT(*) AS total")
+                .in("work_id", workIds)
+                .groupBy("work_id"))) {
+            counts.put(longValue(row, "workId"), longValue(row, "total"));
+        }
+        return counts;
+    }
+
+    private long longValue(Map<String, Object> row, String column) {
+        Object value = row.get(column);
+        if (value == null) {
+            value = row.entrySet().stream()
+                    .filter(entry -> entry.getKey().equalsIgnoreCase(column))
+                    .map(Map.Entry::getValue)
+                    .findFirst().orElse(null);
+        }
+        return value instanceof Number number ? number.longValue() : 0L;
     }
 
     /**

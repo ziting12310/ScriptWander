@@ -24,7 +24,14 @@ declare module 'vue-router' {
   }
 }
 
-const AdminPlaceholder = () => import('@/views/admin/AdminPlaceholder.vue')
+const AdminOverview = () => import('@/views/admin/AdminOverview.vue')
+const AdminWorks = () => import('@/views/admin/AdminWorks.vue')
+const AdminReviews = () => import('@/views/admin/AdminReviews.vue')
+const AdminReviewDetail = () => import('@/views/admin/AdminReviewDetail.vue')
+const AdminLocations = () => import('@/views/admin/AdminLocations.vue')
+const AdminUsers = () => import('@/views/admin/AdminUsers.vue')
+const AdminRoutes = () => import('@/views/admin/AdminRoutes.vue')
+const AdminRoutePending = () => import('@/views/admin/AdminRoutePending.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
 const LocationDetail = () => import('@/views/LocationDetail.vue')
 const Checkin = () => import('@/views/Checkin.vue')
@@ -104,50 +111,50 @@ const routes: RouteRecordRaw[] = [
       {
         path: '',
         name: 'admin-overview',
-        component: AdminPlaceholder,
-        meta: { title: '数据概览', phase: '阶段 4' },
+        component: AdminOverview,
+        meta: { title: '数据概览' },
       },
       {
         path: 'works',
         name: 'admin-works',
-        component: AdminPlaceholder,
-        meta: { title: '作品管理', phase: '阶段 4' },
+        component: AdminWorks,
+        meta: { title: '作品管理' },
       },
       {
         path: 'reviews',
         name: 'admin-reviews',
-        component: AdminPlaceholder,
-        meta: { title: '投稿审核', phase: '阶段 4' },
+        component: AdminReviews,
+        meta: { title: '投稿审核' },
       },
       {
         path: 'reviews/:id',
         name: 'admin-review-detail',
-        component: AdminPlaceholder,
-        meta: { title: '审核详情', phase: '阶段 4' },
+        component: AdminReviewDetail,
+        meta: { title: '审核详情' },
       },
       {
         path: 'locations',
         name: 'admin-locations',
-        component: AdminPlaceholder,
-        meta: { title: '点位管理', phase: '阶段 4' },
+        component: AdminLocations,
+        meta: { title: '点位管理' },
       },
       {
         path: 'users',
         name: 'admin-users',
-        component: AdminPlaceholder,
-        meta: { title: '用户管理', phase: '阶段 4' },
+        component: AdminUsers,
+        meta: { title: '用户管理' },
       },
       {
         path: 'routes',
         name: 'admin-routes',
-        component: AdminPlaceholder,
-        meta: { title: '路线管理', phase: '阶段 4' },
+        component: AdminRoutes,
+        meta: { title: '路线管理' },
       },
       {
         path: 'routes/pending',
         name: 'admin-routes-pending',
-        component: AdminPlaceholder,
-        meta: { title: '自建路线审核', phase: '阶段 4' },
+        component: AdminRoutePending,
+        meta: { title: '自建路线审核' },
       },
     ],
   },

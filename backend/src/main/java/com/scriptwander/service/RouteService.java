@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.ResultCode;
+import com.scriptwander.dto.AdminRouteQuery;
 import com.scriptwander.dto.MyRouteQuery;
 import com.scriptwander.dto.OfficialRouteRequest;
 import com.scriptwander.dto.RouteDraftRequest;
@@ -342,6 +343,64 @@ public class RouteService {
                         creatorNames.get(route.getCreatorId())))
                 .toList();
         return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 管理端官方路线列表：含已下架，支持关键字与状态筛选
+     */
+    public PageResult<AdminRouteBriefVO> pageOfficial(AdminRouteQuery query) {
+        Page<Route> page = routeMapper.selectPage(new Page<>(query.getPage(), query.getSize()),
+                new LambdaQueryWrapper<Route>()
+                        .eq(Route::getSourceType, SOURCE_OFFICIAL)
+                        .eq(query.getStatus() != null, Route::getStatus, query.getStatus())
+                        .like(StringUtils.hasText(query.getKeyword()), Route::getName, query.getKeyword())
+                        .orderByDesc(Route::getCreatedAt)
+                        .orderByDesc(Route::getId));
+        Map<Long, String> workTitles = workTitles(page.getRecords().stream()
+                .map(Route::getWorkId).distinct().toList());
+        Map<Long, String> creatorNames = creatorNames(page.getRecords().stream()
+                .map(Route::getCreatorId).filter(Objects::nonNull).distinct().toList());
+        List<AdminRouteBriefVO> list = page.getRecords().stream()
+                .map(route -> AdminRouteBriefVO.of(route, workTitles.get(route.getWorkId()),
+                        creatorNames.get(route.getCreatorId())))
+                .toList();
+        return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 管理端路线详情：回填全部成员站点（含已下架点位，offline 标记），供编辑与审核查看
+     */
+    public RouteDraftDetailVO adminDetail(Long id) {
+        Route route = routeMapper.selectById(id);
+        if (route == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "路线不存在");
+        }
+        RouteDraftDetailVO vo = new RouteDraftDetailVO();
+        vo.fill(route, workTitleOf(route.getWorkId()));
+        vo.setStatus(route.getStatus());
+        vo.setReviewComment(route.getReviewComment());
+        List<RouteStop> stops = stopsOf(id);
+        Map<Long, Location> locations = locationsOf(stops);
+        List<RouteStopVO> stopVOs = new ArrayList<>();
+        for (RouteStop stop : stops) {
+            Location location = locations.get(stop.getLocationId());
+            RouteStopVO stopVO = new RouteStopVO();
+            stopVO.setOrder(stop.getStopOrder());
+            stopVO.setLocationId(stop.getLocationId());
+            stopVO.setNote(stop.getNote());
+            stopVO.setChecked(false);
+            if (location != null) {
+                stopVO.setName(location.getName());
+                stopVO.setLatitude(location.getLatitude());
+                stopVO.setLongitude(location.getLongitude());
+            }
+            stopVO.setOffline(location == null
+                    || !Integer.valueOf(LOCATION_ONLINE).equals(location.getStatus()));
+            stopVOs.add(stopVO);
+        }
+        vo.setStops(stopVOs);
+        vo.setStopCount(stopVOs.size());
+        return vo;
     }
 
     @Transactional

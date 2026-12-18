@@ -230,3 +230,112 @@ export interface MapFilters {
   tagIds: number[]
   workId?: number
 }
+
+/* ── 管理后台（A-01 ~ A-07） ───────────────────────────── */
+
+/** 管理端作品（对应 AdminWorkVO） */
+export interface AdminWork extends WorkSummary {
+  /** 1 上线 / 0 下架 */
+  status: 0 | 1
+  createdAt: string
+}
+
+/** 管理端点位（对应 AdminLocationVO） */
+export interface AdminLocation {
+  id: number
+  name: string
+  latitude: number
+  longitude: number
+  reason: string
+  description: string | null
+  coverUrl: string | null
+  /** 1 用户投稿 / 2 官方点位 */
+  sourceType: 1 | 2
+  /** 1 上线 / 0 下架 */
+  status: 0 | 1
+  checkinCount: number
+  workId: number | null
+  workTitle: string | null
+  workCount: number
+  createdAt: string
+}
+
+/** 后台概览卡片（对应 StatsOverviewVO） */
+export interface AdminStatsOverview {
+  workCount: number
+  locationCount: number
+  userCount: number
+  checkinCount: number
+  pendingCount: number
+  routeCount: number
+  pendingSubmissionCount: number
+  pendingRouteCount: number
+}
+
+/** 月度打卡趋势点（对应 CheckinTrendVO） */
+export interface CheckinTrendPoint {
+  month: string
+  count: number
+}
+
+/** 管理端投稿列表项（对应 AdminSubmissionBriefVO） */
+export interface AdminSubmission {
+  id: number
+  name: string
+  workTitle: string | null
+  submitterName: string | null
+  status: SubmissionStatus
+  createdAt: string
+}
+
+/** 管理端投稿详情（对应 AdminSubmissionDetailVO） */
+export interface AdminSubmissionDetail {
+  id: number
+  workId: number
+  workTitle: string | null
+  name: string
+  latitude: number
+  longitude: number
+  reason: string
+  description: string | null
+  status: SubmissionStatus
+  reviewComment: string | null
+  createdAt: string
+  images: string[]
+  submitterId: number
+  submitterName: string | null
+  reviewerName: string | null
+  reviewedAt: string | null
+  similar: SimilarPoint[]
+}
+
+/** 批量审核结果（对应 BatchReviewVO） */
+export interface BatchReviewResult {
+  successCount: number
+  failIds: number[]
+}
+
+/** 管理端用户（对应 AdminUserVO） */
+export interface AdminUser {
+  id: number
+  username: string
+  email: string
+  role: 'READER' | 'ADMIN'
+  status: 0 | 1
+  submissionCount: number
+  checkinCount: number
+  createdAt: string
+}
+
+/** 管理端路线摘要（对应 AdminRouteBriefVO） */
+export interface AdminRouteBrief extends RouteBrief {
+  status: RouteStatus
+  creatorName: string | null
+  createdAt: string
+}
+
+/** 管理端路线详情（对应 RouteDraftDetailVO：含状态与全部成员） */
+export interface AdminRouteDetail extends RouteDetail {
+  status: RouteStatus
+  reviewComment: string | null
+}

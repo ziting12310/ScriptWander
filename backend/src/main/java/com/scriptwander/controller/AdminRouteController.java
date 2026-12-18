@@ -3,6 +3,7 @@ package com.scriptwander.controller;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.Result;
+import com.scriptwander.dto.AdminRouteQuery;
 import com.scriptwander.dto.OfficialRouteRequest;
 import com.scriptwander.dto.ReviewCommentRequest;
 import com.scriptwander.dto.RouteStatusRequest;
@@ -10,6 +11,7 @@ import com.scriptwander.service.RouteService;
 import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.AdminRouteBriefVO;
 import com.scriptwander.vo.RouteCreatedVO;
+import com.scriptwander.vo.RouteDraftDetailVO;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
@@ -35,6 +37,18 @@ import org.springframework.web.bind.annotation.RestController;
 public class AdminRouteController {
 
     private final RouteService routeService;
+
+    @Operation(summary = "官方路线列表（含下架，支持关键字与状态筛选）")
+    @GetMapping
+    public Result<PageResult<AdminRouteBriefVO>> list(AdminRouteQuery query) {
+        return Result.ok(routeService.pageOfficial(query));
+    }
+
+    @Operation(summary = "路线详情（回填全部成员站点，含已下架点位）")
+    @GetMapping("/{id}")
+    public Result<RouteDraftDetailVO> detail(@PathVariable Long id) {
+        return Result.ok(routeService.adminDetail(id));
+    }
 
     @Operation(summary = "创建官方路线（直接发布）")
     @PostMapping

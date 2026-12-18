@@ -1,11 +1,14 @@
 package com.scriptwander.service;
 
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.ResultCode;
+import com.scriptwander.dto.AdminLocationQuery;
 import com.scriptwander.dto.LocationQuery;
+import com.scriptwander.dto.LocationUpdateRequest;
 import com.scriptwander.entity.AppUser;
 import com.scriptwander.entity.Checkin;
 import com.scriptwander.entity.CheckinImage;
@@ -23,6 +26,7 @@ import com.scriptwander.mapper.LocationTagMapper;
 import com.scriptwander.mapper.LocationWorkMapper;
 import com.scriptwander.mapper.TagMapper;
 import com.scriptwander.mapper.WorkMapper;
+import com.scriptwander.vo.AdminLocationVO;
 import com.scriptwander.vo.CheckinUserVO;
 import com.scriptwander.vo.CheckinVO;
 import com.scriptwander.vo.LocationBriefVO;
@@ -35,6 +39,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -50,6 +55,14 @@ import java.util.stream.Collectors;
 public class LocationService {
 
     private static final int STATUS_ONLINE = 1;
+
+    private static final int STATUS_OFFLINE = 0;
+
+    private static final int SOURCE_USER = 1;
+
+    private static final int SOURCE_OFFICIAL = 2;
+
+    private static final int PRIMARY_WORK = 1;
 
     private static final int CHECKIN_STATUS_NORMAL = 1;
 
@@ -160,6 +173,112 @@ public class LocationService {
                                 .orderByDesc(Location::getId))
                 .getRecords();
         return toBriefVOs(locations);
+    }
+
+    /**
+     * 管理端点位列表：含下架点位，展示主属作品与关联作品数
+     */
+    public PageResult<AdminLocationVO> pageAdmin(AdminLocationQuery query) {
+        LambdaQueryWrapper<Location> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(query.getKeyword())) {
+            wrapper.like(Location::getName, query.getKeyword().trim());
+        }
+        wrapper.eq(query.getStatus() != null, Location::getStatus, query.getStatus());
+        if (query.getWorkId() != null) {
+            List<Long> locationIds = locationWorkMapper.selectList(new LambdaQueryWrapper<LocationWork>()
+                            .eq(LocationWork::getWorkId, query.getWorkId()))
+                    .stream().map(LocationWork::getLocationId).toList();
+            if (locationIds.isEmpty()) {
+                return PageResult.of(List.of(), 0L, query.getPage(), query.getSize());
+            }
+            wrapper.in(Location::getId, locationIds);
+        }
+        wrapper.orderByDesc(Location::getCreatedAt).orderByDesc(Location::getId);
+        Page<Location> page = locationMapper.selectPage(new Page<>(query.getPage(), query.getSize()), wrapper);
+        List<Location> records = page.getRecords();
+        Map<Long, List<LocationWork>> links = linksOf(records.stream().map(Location::getId).toList());
+        Map<Long, Work> works = worksOf(links);
+        List<AdminLocationVO> list = records.stream().map(location -> {
+            List<LocationWork> locationLinks = links.getOrDefault(location.getId(), List.of());
+            LocationWork primary = locationLinks.stream()
+                    .filter(link -> Integer.valueOf(PRIMARY_WORK).equals(link.getIsPrimary()))
+                    .findFirst()
+                    .orElse(locationLinks.isEmpty() ? null : locationLinks.get(0));
+            Work work = primary == null ? null : works.get(primary.getWorkId());
+            return AdminLocationVO.of(location, work == null ? null : work.getId(),
+                    work == null ? null : work.getTitle(), locationLinks.size());
+        }).toList();
+        return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 编辑点位基础信息（名称、坐标、书中依据、描述、封面）
+     */
+    public void updateInfo(Long id, LocationUpdateRequest request) {
+        Location location = requireLocation(id);
+        location.setName(request.getName().trim());
+        location.setLatitude(request.getLatitude());
+        location.setLongitude(request.getLongitude());
+        location.setReason(request.getReason().trim());
+        location.setDescription(request.getDescription());
+        location.setCoverUrl(request.getCoverUrl());
+        location.setUpdatedAt(LocalDateTime.now());
+        locationMapper.updateById(location);
+    }
+
+    /**
+     * 点位上架 / 下架
+     */
+    public void updateStatus(Long id, Integer status) {
+        if (status == null || (status != STATUS_ONLINE && status != STATUS_OFFLINE)) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, "状态仅支持 1 上线 / 0 下架");
+        }
+        requireLocation(id);
+        locationMapper.update(null, new LambdaUpdateWrapper<Location>()
+                .eq(Location::getId, id)
+                .set(Location::getStatus, status)
+                .set(Location::getUpdatedAt, LocalDateTime.now()));
+    }
+
+    /**
+     * 标记官方 / 取消官方（1 用户投稿 / 2 官方点位）
+     */
+    public void updateSourceType(Long id, Integer sourceType) {
+        if (sourceType == null || (sourceType != SOURCE_USER && sourceType != SOURCE_OFFICIAL)) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, "来源仅支持 1 用户投稿 / 2 官方");
+        }
+        requireLocation(id);
+        locationMapper.update(null, new LambdaUpdateWrapper<Location>()
+                .eq(Location::getId, id)
+                .set(Location::getSourceType, sourceType)
+                .set(Location::getUpdatedAt, LocalDateTime.now()));
+    }
+
+    private Location requireLocation(Long id) {
+        Location location = locationMapper.selectById(id);
+        if (location == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "点位不存在");
+        }
+        return location;
+    }
+
+    private Map<Long, List<LocationWork>> linksOf(List<Long> locationIds) {
+        if (locationIds.isEmpty()) {
+            return Map.of();
+        }
+        return locationWorkMapper.selectList(new LambdaQueryWrapper<LocationWork>()
+                        .in(LocationWork::getLocationId, locationIds))
+                .stream().collect(Collectors.groupingBy(LocationWork::getLocationId));
+    }
+
+    private Map<Long, Work> worksOf(Map<Long, List<LocationWork>> links) {
+        List<Long> workIds = links.values().stream().flatMap(List::stream)
+                .map(LocationWork::getWorkId).distinct().toList();
+        if (workIds.isEmpty()) {
+            return Map.of();
+        }
+        return workMapper.selectBatchIds(workIds).stream()
+                .collect(Collectors.toMap(Work::getId, Function.identity()));
     }
 
     public PageResult<CheckinVO> pageCheckins(Long locationId, PageQuery query) {
