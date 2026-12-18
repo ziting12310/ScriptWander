@@ -9,6 +9,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { CheckCircle2, ChevronDown, ChevronUp, Loader2, MapPin, Navigation, Route as RouteIcon } from 'lucide-vue-next'
 import PageLayout from '@/components/common/PageLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
+import FavoriteButton from '@/components/common/FavoriteButton.vue'
 import { fetchRouteDetail } from '@/api/routes'
 import { ApiError } from '@/api/http'
 import { useAuth } from '@/composables/useAuth'
@@ -50,6 +51,13 @@ async function load() {
 
 function openLocation(locationId: number) {
   void router.push(`/locations/${locationId}`)
+}
+
+/** 收藏结果回写详情（后端返回最新计数） */
+function applyFavorite(state: { favorited: boolean; favoriteCount: number }) {
+  if (!detail.value) return
+  detail.value.favorited = state.favorited
+  detail.value.favoriteCount = state.favoriteCount
 }
 
 /** 前往地图并定位第一站 */
@@ -118,6 +126,16 @@ watch(id, load)
           </RouterLink>
         </p>
 
+        <p v-if="detail.creatorId" class="mt-2 text-[13px] text-[#7C746A]">
+          编排者：
+          <RouterLink
+            :to="`/users/${detail.creatorId}`"
+            class="text-[#3C4F4E] no-underline transition-opacity hover:opacity-70"
+          >
+            {{ detail.creatorName || '这位书友' }}
+          </RouterLink>
+        </p>
+
         <p
           v-if="detail.summary"
           class="mt-3 border-l-2 border-[#B0472F]/40 pl-3 text-[13px] leading-[24px] text-[#5A625F]"
@@ -133,6 +151,18 @@ watch(id, load)
           <component :is="summaryExpanded ? ChevronUp : ChevronDown" class="h-3.5 w-3.5" />
           {{ summaryExpanded ? '收起介绍' : '展开介绍' }}
         </button>
+
+        <!-- 收藏 + 完成度 -->
+        <div class="mt-4 flex flex-wrap items-center justify-between gap-3">
+          <FavoriteButton
+            variant="solid"
+            :route-id="detail.id"
+            :favorite-count="detail.favoriteCount ?? 0"
+            :favorited="detail.favorited ?? false"
+            @change="applyFavorite"
+          />
+          <span class="text-[11px] text-[#9AA29C]">收藏后可在个人中心「我的收藏」查看</span>
+        </div>
 
         <!-- 完成度 -->
         <div class="mt-4 rounded-xl border border-[#E4DCCB] bg-[#F8F4EC] px-4 py-3">

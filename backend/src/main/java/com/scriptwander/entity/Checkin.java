@@ -25,6 +25,9 @@ public class Checkin {
 
     private Integer status;
 
+    /** 点赞数（冗余，随点赞增减） */
+    private Integer likeCount;
+
     private LocalDateTime checkinTime;
 
     private LocalDateTime createdAt;

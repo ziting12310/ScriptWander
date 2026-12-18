@@ -20,4 +20,9 @@ public class CheckinVO {
     private List<String> images;
 
     private CheckinUserVO user;
+
+    private Integer likeCount;
+
+    /** 当前登录人是否点过赞（匿名访问为 false） */
+    private Boolean liked;
 }

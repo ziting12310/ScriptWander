@@ -10,7 +10,9 @@ import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import {
   BookMarked,
+  Bookmark,
   Footprints,
+  Heart,
   Loader2,
   MapPin,
   PenLine,
@@ -25,6 +27,8 @@ import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { deleteMyCheckin, fetchMyCheckins, fetchProfile, fetchUserStats } from '@/api/profile'
 import { fetchMySubmissions, withdrawSubmission } from '@/api/submissions'
 import { fetchMyRoutes, fetchRouteProgress, fetchRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
+import { fetchMyFavorites } from '@/api/interactions'
+import FavoriteButton from '@/components/common/FavoriteButton.vue'
 import { showToast } from '@/composables/useToast'
 import { formatDate, formatDateTime } from '@/utils/datetime'
 import type { ProfileInfo } from '@/api/profile'
@@ -39,13 +43,14 @@ import type {
   UserStats,
 } from '@/types'
 
-type TabKey = 'submissions' | 'checkins' | 'routes'
+type TabKey = 'submissions' | 'checkins' | 'routes' | 'favorites'
 type RouteSub = 'visit' | 'own'
 
 const SUB_PAGE_SIZE = 8
 const CHECKIN_PAGE_SIZE = 8
 const ROUTE_PAGE_SIZE = 6
 const VISIT_PAGE_SIZE = 6
+const FAVORITE_PAGE_SIZE = 6
 
 const STATUS_META: Record<SubmissionStatus, { label: string; cls: string }> = {
   0: { label: '待审核', cls: 'bg-[#E0C6A8]/50 text-[#8C5E38]' },
@@ -75,6 +80,7 @@ const TABS: { key: TabKey; label: string; icon: typeof PenLine }[] = [
   { key: 'submissions', label: '我的投稿', icon: PenLine },
   { key: 'checkins', label: '我的打卡', icon: Footprints },
   { key: 'routes', label: '我的路线', icon: RouteIcon },
+  { key: 'favorites', label: '我的收藏', icon: Bookmark },
 ]
 
 const ROUTE_SUBS: { key: RouteSub; label: string }[] = [
@@ -115,6 +121,12 @@ const visitPage = ref(1)
 const visitLoading = ref(false)
 const visitProgress = ref<Record<number, RouteProgress>>({})
 
+/** 我的收藏（路线，按收藏时间倒序） */
+const favoriteRoutes = ref<RouteBrief[]>([])
+const favoriteTotal = ref(0)
+const favoritePage = ref(1)
+const favoritesLoading = ref(false)
+
 const withdrawTarget = ref<SubmissionBrief | null>(null)
 const deleteTarget = ref<MyCheckin | null>(null)
 const routeSubmitTarget = ref<MyRoute | null>(null)
@@ -125,7 +137,7 @@ const initial = computed(() => (profile.value?.username ?? '书').slice(0, 1))
 const isAdmin = computed(() => profile.value?.role === 'ADMIN')
 
 function normalizeTab(value: unknown): TabKey {
-  return value === 'checkins' || value === 'routes' ? value : 'submissions'
+  return value === 'checkins' || value === 'routes' || value === 'favorites' ? value : 'submissions'
 }
 
 async function loadProfile() {
@@ -184,6 +196,7 @@ function switchTab(next: TabKey) {
     void loadVisitRoutes()
     void loadRoutes()
   }
+  if (next === 'favorites' && !favoriteRoutes.value.length) void loadFavorites()
 }
 
 async function loadRoutes() {
@@ -239,6 +252,40 @@ async function loadVisitProgress(items: RouteBrief[]) {
 function changeVisitPage(page: number) {
   visitPage.value = page
   void loadVisitRoutes()
+}
+
+async function loadFavorites() {
+  favoritesLoading.value = true
+  try {
+    const result = await fetchMyFavorites(favoritePage.value, FAVORITE_PAGE_SIZE)
+    favoriteRoutes.value = result.list
+    favoriteTotal.value = result.total
+  } catch (error) {
+    favoriteRoutes.value = []
+    favoriteTotal.value = 0
+    showToast(error instanceof Error ? error.message : '收藏加载失败', 'error')
+  } finally {
+    favoritesLoading.value = false
+  }
+}
+
+function changeFavoritePage(page: number) {
+  favoritePage.value = page
+  void loadFavorites()
+}
+
+/** 在收藏页取消收藏：从当前列表移除并回退一页（与后端 total 保持一致） */
+function onFavoriteChange(item: RouteBrief, state: { favorited: boolean; favoriteCount: number }) {
+  item.favorited = state.favorited
+  item.favoriteCount = state.favoriteCount
+  if (!state.favorited) {
+    favoriteRoutes.value = favoriteRoutes.value.filter((route) => route.id !== item.id)
+    favoriteTotal.value = Math.max(favoriteTotal.value - 1, 0)
+    if (!favoriteRoutes.value.length && favoritePage.value > 1) {
+      favoritePage.value -= 1
+      void loadFavorites()
+    }
+  }
 }
 
 function switchRouteSub(next: RouteSub) {
@@ -349,6 +396,7 @@ onMounted(async () => {
   await loadProfile()
   if (tab.value === 'checkins') await loadCheckins()
   else if (tab.value === 'routes') await Promise.all([loadVisitRoutes(), loadRoutes()])
+  else if (tab.value === 'favorites') await loadFavorites()
   else await loadSubmissions()
 })
 </script>
@@ -395,6 +443,12 @@ onMounted(async () => {
             </p>
           </div>
 
+          <RouterLink
+            :to="`/users/${profile?.id ?? ''}`"
+            class="shrink-0 rounded-full border border-[#D9D0BE] px-5 py-2 text-[13px] text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
+          >
+            我的公开主页
+          </RouterLink>
           <RouterLink
             to="/"
             class="ml-auto shrink-0 rounded-full border border-[#D9D0BE] px-5 py-2 text-[13px] text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
@@ -452,11 +506,11 @@ onMounted(async () => {
       </section>
 
       <!-- Tab 切换 -->
-      <div v-if="!isAdmin" class="mt-5 flex gap-1 border-b border-[#E4DCCB]">
+      <div v-if="!isAdmin" class="mt-5 flex gap-1 overflow-x-auto border-b border-[#E4DCCB]">
         <button
           v-for="item in TABS"
           :key="item.key"
-          class="relative flex cursor-pointer items-center gap-1.5 border-none bg-transparent px-4 py-2.5 text-[13px] transition-colors"
+          class="relative flex shrink-0 cursor-pointer items-center gap-1.5 border-none bg-transparent px-4 py-2.5 text-[13px] whitespace-nowrap transition-colors"
           :class="tab === item.key ? 'text-[#B0472F]' : 'text-[#7C746A] hover:text-[#2C2620]'"
           @click="switchTab(item.key)"
         >
@@ -590,7 +644,11 @@ onMounted(async () => {
                 </a>
               </div>
 
-              <div class="mt-2 flex justify-end">
+              <div class="mt-2 flex items-center justify-between">
+                <span class="flex items-center gap-1 text-[12px] text-[#9AA29C]">
+                  <Heart class="h-3.5 w-3.5" :class="item.likeCount ? 'text-[#B0472F]' : ''" />
+                  {{ item.likeCount ? `收到 ${item.likeCount} 个赞` : '还没有收到赞' }}
+                </span>
                 <button
                   class="flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-[12px] text-[#9AA29C] transition-colors hover:text-[#8F3626]"
                   @click="deleteTarget = item"
@@ -623,7 +681,7 @@ onMounted(async () => {
       </section>
 
       <!-- 我的路线 -->
-      <section v-else-if="!isAdmin" class="mt-4">
+      <section v-else-if="!isAdmin && tab === 'routes'" class="mt-4">
         <!-- 子页签：已发布路线进度 / 我的自建路线 -->
         <div class="mb-3 flex gap-1 border-b border-[#E4DCCB]">
           <button
@@ -866,6 +924,93 @@ onMounted(async () => {
           </RouterLink>
         </EmptyState>
         </template>
+      </section>
+
+      <!-- 我的收藏（A 档：收藏对象为已发布路线） -->
+      <section v-else-if="!isAdmin && tab === 'favorites'" class="mt-4">
+        <div class="mb-3 flex items-center justify-between">
+          <span class="text-[11px] text-[#9AA29C]">共 {{ favoriteTotal }} 条收藏路线</span>
+          <RouterLink
+            to="/routes"
+            class="text-[12px] text-[#3C4F4E] no-underline transition-opacity hover:opacity-70"
+          >
+            去路线库 →
+          </RouterLink>
+        </div>
+
+        <div v-if="favoritesLoading" class="flex items-center justify-center gap-2 py-16 text-[13px] text-[#7C746A]">
+          <Loader2 class="h-4 w-4 animate-spin" />
+          加载中…
+        </div>
+
+        <template v-else-if="favoriteRoutes.length">
+          <ul class="space-y-3">
+            <li
+              v-for="item in favoriteRoutes"
+              :key="item.id"
+              class="rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] px-5 py-4"
+            >
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-[15px] font-medium text-[#2C2620]">{{ item.name }}</span>
+                <span
+                  class="rounded-[2px] px-1.5 py-0.5 text-[11px]"
+                  :class="
+                    item.sourceType === 1
+                      ? 'bg-[#B0472F]/10 text-[#B0472F]'
+                      : 'bg-[#3C4F4E]/10 text-[#3C4F4E]'
+                  "
+                >
+                  {{ item.sourceType === 1 ? '官方' : '书友自建' }}
+                </span>
+                <span class="text-[11px] text-[#9AA29C]">{{ item.stopCount }} 个站点</span>
+                <span v-if="item.workTitle" class="ml-auto text-[12px] text-[#7C746A]">
+                  《{{ item.workTitle }}》
+                </span>
+              </div>
+
+              <p v-if="item.summary" class="mt-1 line-clamp-2 text-[12px] leading-5 text-[#5A625F]">
+                {{ item.summary }}
+              </p>
+
+              <div class="mt-2 flex items-center justify-end gap-3">
+                <FavoriteButton
+                  :route-id="item.id"
+                  :favorite-count="item.favoriteCount ?? 0"
+                  :favorited="item.favorited ?? true"
+                  @change="(state) => onFavoriteChange(item, state)"
+                />
+                <RouterLink
+                  :to="`/routes/${item.id}`"
+                  class="rounded-full border border-[#3C4F4E]/40 px-3 py-1 text-[12px] text-[#3C4F4E] no-underline transition-colors hover:bg-[#3C4F4E] hover:text-[#F8F4EC]"
+                >
+                  查看路线
+                </RouterLink>
+              </div>
+            </li>
+          </ul>
+
+          <div class="mt-4">
+            <Pagination
+              :page="favoritePage"
+              :size="FAVORITE_PAGE_SIZE"
+              :total="favoriteTotal"
+              @update:page="changeFavoritePage"
+            />
+          </div>
+        </template>
+
+        <EmptyState
+          v-else
+          title="还没有收藏路线"
+          description="在路线库里遇到想走的走线，点一下收藏就会出现在这里。"
+        >
+          <RouterLink
+            to="/routes"
+            class="mt-1 rounded-full bg-[#2C2620] px-5 py-2 text-sm text-[#F8F4EC] no-underline transition-colors hover:bg-[#443C32]"
+          >
+            去路线库
+          </RouterLink>
+        </EmptyState>
       </section>
     </template>
 

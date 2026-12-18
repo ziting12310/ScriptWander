@@ -6,9 +6,11 @@ import com.scriptwander.common.Result;
 import com.scriptwander.dto.ProfileUpdateRequest;
 import com.scriptwander.service.AuthService;
 import com.scriptwander.service.CheckinService;
+import com.scriptwander.service.RouteService;
 import com.scriptwander.service.UserService;
 import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.MyCheckinVO;
+import com.scriptwander.vo.RouteBriefVO;
 import com.scriptwander.vo.UserStatsVO;
 import com.scriptwander.vo.UserVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -40,6 +42,8 @@ public class ProfileController {
 
     private final UserService userService;
 
+    private final RouteService routeService;
+
     @Operation(summary = "个人中心基本信息")
     @GetMapping
     public Result<UserVO> me() {
@@ -63,6 +67,13 @@ public class ProfileController {
     @ResponseStatus(HttpStatus.NO_CONTENT)
     public void deleteCheckin(@PathVariable Long id) {
         checkinService.delete(SecurityUtils.currentUserId(), id);
+    }
+
+    @Operation(summary = "我的收藏（路线，按收藏时间倒序）")
+    @GetMapping("/favorites")
+    public Result<PageResult<RouteBriefVO>> myFavorites(PageQuery query) {
+        return Result.ok(routeService.pageFavorites(SecurityUtils.currentUserId(),
+                SecurityUtils.currentUserIdOrNull(), query));
     }
 
     @Operation(summary = "个人活跃度统计")

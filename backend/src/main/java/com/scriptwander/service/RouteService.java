@@ -17,6 +17,7 @@ import com.scriptwander.entity.Checkin;
 import com.scriptwander.entity.Location;
 import com.scriptwander.entity.Route;
 import com.scriptwander.entity.RouteStop;
+import com.scriptwander.entity.UserFavorite;
 import com.scriptwander.entity.Work;
 import com.scriptwander.exception.BusinessException;
 import com.scriptwander.mapper.AppUserMapper;
@@ -93,9 +94,11 @@ public class RouteService {
 
     private final AppUserMapper appUserMapper;
 
+    private final InteractionService interactionService;
+
     private static final String ROLE_ADMIN = "ADMIN";
 
-    public PageResult<RouteBriefVO> pagePublished(RouteQuery query) {
+    public PageResult<RouteBriefVO> pagePublished(RouteQuery query, Long userId) {
         Integer sourceType = resolveSourceType(query.getSourceType());
         Page<Route> page = routeMapper.selectPage(new Page<>(query.getPage(), query.getSize()),
                 new LambdaQueryWrapper<Route>()
@@ -111,6 +114,64 @@ public class RouteService {
         List<RouteBriefVO> list = page.getRecords().stream()
                 .map(route -> RouteBriefVO.of(route, workTitles.get(route.getWorkId())))
                 .toList();
+        Set<Long> favorited = interactionService.favoritedRouteIds(userId,
+                list.stream().map(RouteBriefVO::getId).toList());
+        list.forEach(vo -> vo.setFavorited(favorited.contains(vo.getId())));
+        return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 某位书友的收藏列表（B 档公开主页 / 个人中心共用）
+     * <p>按收藏时间倒序，已下架路线不展示（总数仍按真实收藏计）；favorited 按查看人计算</p>
+     */
+    public PageResult<RouteBriefVO> pageFavorites(Long ownerId, Long viewerId, PageQuery query) {
+        List<UserFavorite> favorites = interactionService.favoritesOf(ownerId);
+        int total = favorites.size();
+        int size = (int) Math.max(query.getSize(), 1);
+        int current = (int) Math.max(query.getPage(), 1);
+        int from = Math.min((current - 1) * size, total);
+        int to = Math.min(from + size, total);
+        List<Long> ids = favorites.subList(from, to).stream().map(UserFavorite::getRouteId).toList();
+        if (ids.isEmpty()) {
+            return PageResult.of(List.of(), total, current, size);
+        }
+        Map<Long, Route> routes = routeMapper.selectBatchIds(ids).stream()
+                .filter(route -> Integer.valueOf(STATUS_PUBLISHED).equals(route.getStatus()))
+                .collect(Collectors.toMap(Route::getId, route -> route));
+        Map<Long, String> workTitles = workTitles(routes.values().stream()
+                .map(Route::getWorkId).distinct().toList());
+        Set<Long> favoritedIds = interactionService.favoritedRouteIds(viewerId, ids);
+        List<RouteBriefVO> list = ids.stream()
+                .map(routes::get)
+                .filter(Objects::nonNull)
+                .map(route -> {
+                    RouteBriefVO vo = RouteBriefVO.of(route, workTitles.get(route.getWorkId()));
+                    vo.setFavorited(favoritedIds.contains(route.getId()));
+                    return vo;
+                })
+                .toList();
+        return PageResult.of(list, total, current, size);
+    }
+
+    /**
+     * 某位书友已发布的自建路线（B 档公开主页）
+     */
+    public PageResult<RouteBriefVO> pageByCreator(Long creatorId, Long viewerId, PageQuery query) {
+        Page<Route> page = routeMapper.selectPage(new Page<>(query.getPage(), query.getSize()),
+                new LambdaQueryWrapper<Route>()
+                        .eq(Route::getStatus, STATUS_PUBLISHED)
+                        .eq(Route::getSourceType, SOURCE_USER)
+                        .eq(Route::getCreatorId, creatorId)
+                        .orderByDesc(Route::getCreatedAt)
+                        .orderByDesc(Route::getId));
+        Map<Long, String> workTitles = workTitles(page.getRecords().stream()
+                .map(Route::getWorkId).distinct().toList());
+        List<RouteBriefVO> list = page.getRecords().stream()
+                .map(route -> RouteBriefVO.of(route, workTitles.get(route.getWorkId())))
+                .toList();
+        Set<Long> favoritedIds = interactionService.favoritedRouteIds(viewerId,
+                list.stream().map(RouteBriefVO::getId).toList());
+        list.forEach(vo -> vo.setFavorited(favoritedIds.contains(vo.getId())));
         return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
     }
 
@@ -118,6 +179,15 @@ public class RouteService {
         Route route = requirePublished(id);
         RouteDetailVO vo = new RouteDetailVO();
         vo.fill(route, workTitleOf(route.getWorkId()));
+        vo.setFavorited(userId != null
+                && interactionService.favoritedRouteIds(userId, List.of(id)).contains(id));
+        if (route.getCreatorId() != null) {
+            AppUser creator = appUserMapper.selectById(route.getCreatorId());
+            if (creator != null) {
+                vo.setCreatorId(creator.getId());
+                vo.setCreatorName(creator.getUsername());
+            }
+        }
         List<RouteStop> stops = stopsOf(id);
         Map<Long, Location> locations = onlineLocations(stops);
         Set<Long> checked = checkedLocationIds(userId, locations.keySet());

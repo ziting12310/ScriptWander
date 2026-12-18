@@ -55,6 +55,10 @@ export interface Checkin {
   checkinTime: string
   images: string[]
   user: CheckinUser | null
+  /** 点赞总数 */
+  likeCount?: number
+  /** 当前登录人是否已点赞 */
+  liked?: boolean
 }
 
 /** 打卡提交结果（对应 CheckinCreatedVO） */
@@ -144,6 +148,10 @@ export interface MyCheckin {
   locationId: number
   locationName: string | null
   workTitle: string | null
+  /** 点赞总数 */
+  likeCount?: number
+  /** 当前登录人是否已点赞（自己的打卡不可点赞） */
+  liked?: boolean
 }
 
 /** 个人活跃度统计（对应 UserStatsVO） */
@@ -152,6 +160,18 @@ export interface UserStats {
   submissionApproved: number
   checkinTotal: number
   workCount: number
+}
+
+/** 书友公开主页资料卡（对应 UserProfileVO，B 档） */
+export interface UserProfile {
+  id: number
+  username: string
+  avatarUrl: string | null
+  createdAt: string | null
+  checkinCount: number
+  likeReceived: number
+  favoriteCount: number
+  routeCount: number
 }
 
 /** 统一分页响应（对应 PageResult） */
@@ -178,6 +198,10 @@ export interface RouteBrief {
   sourceType: RouteSourceType
   stopCount: number
   coverUrl: string | null
+  /** 收藏总数 */
+  favoriteCount?: number
+  /** 当前登录人是否已收藏 */
+  favorited?: boolean
 }
 
 /** 路线成员站点（对应 RouteStopVO） */
@@ -196,6 +220,9 @@ export interface RouteStop {
 /** 路线详情（对应 RouteDetailVO） */
 export interface RouteDetail extends RouteBrief {
   stops: RouteStop[]
+  /** 自建路线作者（官方路线为 null），用于跳转书友公开主页 */
+  creatorId?: number | null
+  creatorName?: string | null
 }
 
 /** 我的路线草稿详情（对应 RouteDraftDetailVO） */

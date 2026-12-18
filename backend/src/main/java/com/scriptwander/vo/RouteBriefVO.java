@@ -26,16 +26,14 @@ public class RouteBriefVO {
 
     private String coverUrl;
 
+    private Integer favoriteCount;
+
+    /** 当前登录人是否收藏（匿名访问为 false） */
+    private Boolean favorited;
+
     public static RouteBriefVO of(Route route, String workTitle) {
         RouteBriefVO vo = new RouteBriefVO();
-        vo.id = route.getId();
-        vo.name = route.getName();
-        vo.workId = route.getWorkId();
-        vo.workTitle = workTitle;
-        vo.summary = route.getSummary();
-        vo.sourceType = route.getSourceType();
-        vo.stopCount = route.getStopCount();
-        vo.coverUrl = route.getCoverUrl();
+        vo.fill(route, workTitle);
         return vo;
     }
 
@@ -51,5 +49,7 @@ public class RouteBriefVO {
         this.sourceType = route.getSourceType();
         this.stopCount = route.getStopCount();
         this.coverUrl = route.getCoverUrl();
+        this.favoriteCount = route.getFavoriteCount() == null ? 0 : route.getFavoriteCount();
+        this.favorited = Boolean.FALSE;
     }
 }

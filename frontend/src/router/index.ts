@@ -43,6 +43,7 @@ const WorkDetail = () => import('@/views/WorkDetail.vue')
 const RouteLibrary = () => import('@/views/RouteLibrary.vue')
 const RouteDetail = () => import('@/views/RouteDetail.vue')
 const RouteEditor = () => import('@/views/RouteEditor.vue')
+const UserProfile = () => import('@/views/UserProfile.vue')
 
 const routes: RouteRecordRaw[] = [
   // ── 用户端 ──────────────────────────────────────────────
@@ -73,6 +74,12 @@ const routes: RouteRecordRaw[] = [
     meta: { title: '投稿点位', requiresAuth: true },
   },
   { path: '/routes', name: 'routes', component: RouteLibrary, meta: { title: '路线' } },
+  {
+    path: '/users/:id',
+    name: 'user-profile',
+    component: UserProfile,
+    meta: { title: '书友主页' },
+  },
   {
     path: '/routes/new',
     name: 'route-new',

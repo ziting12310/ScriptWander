@@ -37,6 +37,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.stream.Collectors;
 
 /**
@@ -73,6 +74,8 @@ public class CheckinService {
     private final AppUserMapper appUserMapper;
 
     private final SubmissionMapper submissionMapper;
+
+    private final InteractionService interactionService;
 
     @Transactional
     public CheckinCreatedVO create(Long userId, Long locationId, CheckinRequest request) {
@@ -119,9 +122,17 @@ public class CheckinService {
     }
 
     public PageResult<MyCheckinVO> pageMine(Long userId, PageQuery query) {
+        return pageByUser(userId, userId, query);
+    }
+
+    /**
+     * 某位书友的公开打卡列表（B 档公开主页）：只返回正常状态记录；
+     * liked 按查看人计算，游客为 false
+     */
+    public PageResult<MyCheckinVO> pageByUser(Long ownerId, Long viewerId, PageQuery query) {
         Page<Checkin> page = checkinMapper.selectPage(new Page<>(query.getPage(), query.getSize()),
                 new LambdaQueryWrapper<Checkin>()
-                        .eq(Checkin::getUserId, userId)
+                        .eq(Checkin::getUserId, ownerId)
                         .eq(Checkin::getStatus, STATUS_NORMAL)
                         .orderByDesc(Checkin::getCheckinTime)
                         .orderByDesc(Checkin::getId));
@@ -129,6 +140,8 @@ public class CheckinService {
         Map<Long, List<String>> images = imagesOf(records.stream().map(Checkin::getId).toList());
         Map<Long, Location> locations = locationsOf(records.stream().map(Checkin::getLocationId).toList());
         Map<Long, String> workTitles = workTitlesOf(records.stream().map(Checkin::getLocationId).toList());
+        Set<Long> likedIds = interactionService.likedCheckinIds(viewerId,
+                records.stream().map(Checkin::getId).toList());
         List<MyCheckinVO> list = records.stream().map(checkin -> {
             MyCheckinVO vo = new MyCheckinVO();
             vo.setId(checkin.getId());
@@ -136,6 +149,8 @@ public class CheckinService {
             vo.setCheckinTime(checkin.getCheckinTime());
             vo.setImages(images.getOrDefault(checkin.getId(), List.of()));
             vo.setLocationId(checkin.getLocationId());
+            vo.setLikeCount(checkin.getLikeCount() == null ? 0 : checkin.getLikeCount());
+            vo.setLiked(likedIds.contains(checkin.getId()));
             Location location = locations.get(checkin.getLocationId());
             vo.setLocationName(location == null ? null : location.getName());
             vo.setWorkTitle(workTitles.get(checkin.getLocationId()));

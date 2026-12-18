@@ -24,4 +24,9 @@ public class MyCheckinVO {
     private String locationName;
 
     private String workTitle;
+
+    private Integer likeCount;
+
+    /** 当前登录人是否点过赞；自己看自己的打卡时为 false */
+    private Boolean liked;
 }

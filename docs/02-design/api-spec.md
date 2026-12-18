@@ -189,8 +189,8 @@
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
 | `/api/locations/{id}/checkins` | POST | 书友 | 路径 `id`；Body `content` 可选（≤500 字）、`images[]` 必填（1~5 个 URL） | `id, locationId, checkinTime, images[]` | 201 / 400 / 404 / 429 | 提交打卡；点位未上线返回 404；无图片返回 400；管理员不可打卡 |
-| `/api/locations/{id}/checkins` | GET | 游客 | `page, size` | 打卡列表 | 200 / 404 | 同四、4.1 表格 |
-| `/api/me/checkins` | GET | 登录 | `page, size` | 打卡列表（含点位名称、作品名） | 200 | 个人中心"我的打卡" |
+| `/api/locations/{id}/checkins` | GET | 游客（带 token 返回 liked） | `page, size` | 打卡列表（含 `likeCount`、`liked`） | 200 / 404 | 同四、4.1 表格 |
+| `/api/me/checkins` | GET | 登录 | `page, size` | 打卡列表（含点位名称、作品名、`likeCount`、`liked`） | 200 | 个人中心"我的打卡" |
 | `/api/me/checkins/{id}` | DELETE | 登录（本人） | 路径 `id` | — | 204 / 403 / 404 | 删除自己的打卡记录（可选实现） |
 | `/api/me/stats` | GET | 登录 | — | `submissionTotal, submissionApproved, checkinTotal, workCount` | 200 | 个人活跃度统计 |
 | `/api/locations/{id}/checkin-eligibility` | GET | 登录 | 路径 `id` | `{ eligible, reason, distance }` | 200 | 打卡前置校验：点位是否上线、是否在围栏内（可选） |
@@ -214,10 +214,11 @@
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
-| `/api/routes` | GET | 游客 | `workId` 可选、`keyword` 可选、`sourceType` 可选（official/user）、`page, size` | 路线列表：`id, name, workId, workTitle, summary, sourceType, stopCount, coverUrl` | 200 | 已发布路线列表，官方优先 |
-| `/api/routes/{id}` | GET | 游客 | 路径 `id` | `id, name, workId, workTitle, summary, sourceType, coverUrl, stops[{ order, locationId, name, latitude, longitude, note, checked }]` | 200 / 404 | 路线详情，按 stop_order 升序；`checked` 仅登录用户返回本人是否已打卡该站，游客恒 false |
+| `/api/routes` | GET | 游客（带 token 返回 favorited） | `workId` 可选、`keyword` 可选、`sourceType` 可选（official/user）、`page, size` | 路线列表：`id, name, workId, workTitle, summary, sourceType, stopCount, coverUrl, favoriteCount, favorited` | 200 | 已发布路线列表，官方优先 |
+| `/api/routes/{id}` | GET | 游客（带 token 返回 favorited） | 路径 `id` | `id, name, workId, workTitle, summary, sourceType, coverUrl, favoriteCount, favorited, creatorId, creatorName, stops[{ order, locationId, name, latitude, longitude, note, checked }]` | 200 / 404 | 路线详情，按 stop_order 升序；`checked` 仅登录用户返回本人是否已打卡该站，游客恒 false；`creatorId/creatorName` 仅自建路线返回，用于跳转书友主页 |
 | `/api/routes/{id}/progress` | GET | 登录 | 路径 `id` | `{ routeId, completed, total, doneLocationIds[] }` | 200 / 404 | 本人完成度 x / N；N 自动剔除已下架成员 |
 | `/api/me/routes` | GET | 登录 | `page, size` | 路线摘要 + 本人 progress 列表 | 200 | 个人中心"我的路线"区块 |
+| `/api/me/favorites` | GET | 登录 | `page, size` | 路线摘要列表（`favorited` 恒 true） | 200 | 我的收藏：按收藏时间倒序；已下架路线不在列表内展示 |
 
 ### 8.2 书友端（自建路线，SHOULD）
 
@@ -291,7 +292,37 @@
 
 ---
 
-## 十二、接口与需求对照
+## 十二、社交互动模块（点赞 / 收藏，A 档）
+
+> **口径**：点赞对象固定为**打卡**，收藏对象固定为**已发布路线**；均为登录接口，采用**幂等 set 语义**（POST = 确保为真，DELETE = 确保为假），重复调用或前端双击不会出现计数漂移。
+
+| 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
+|------|------|------|------|------|--------|------|
+| `/api/checkins/{id}/like` | POST | 登录 | 路径 `id` | `{ liked, likeCount }` | 200 / 400 / 404 | 点赞打卡；给自己的打卡点赞返回 400；打卡不存在或已隐藏返回 404 |
+| `/api/checkins/{id}/like` | DELETE | 登录 | 路径 `id` | `{ liked, likeCount }` | 200 / 404 | 取消点赞（未点赞时同样返回 200，结果一致） |
+| `/api/routes/{id}/favorite` | POST | 登录 | 路径 `id` | `{ favorited, favoriteCount }` | 200 / 404 | 收藏路线；仅已发布路线可收藏，否则 404 |
+| `/api/routes/{id}/favorite` | DELETE | 登录 | 路径 `id` | `{ favorited, favoriteCount }` | 200 / 404 | 取消收藏（未收藏时同样返回 200） |
+
+**计数口径**：`checkin.like_count`、`route.favorite_count` 为冗余计数，与 `user_like` / `user_favorite` 明细在同一事务内增减；以明细条数为准，可随时重算。
+
+---
+
+## 十三、书友公开主页模块（B 档）
+
+> **可见性口径**：任何 `status=1` 的正常用户都可被游客查看；不存在或已封禁统一返回 404「该用户不存在或已停用」，不对外提示封禁状态。资料卡不返回邮箱、角色、账号状态。带 token 访问时，打卡返回 `liked`、路线返回 `favorited`，前端可直接点赞 / 收藏。
+
+| 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
+|------|------|------|------|------|--------|------|
+| `/api/users/{id}` | GET | 游客 | 路径 `id` | `id, username, avatarUrl, createdAt, checkinCount, likeReceived, favoriteCount, routeCount` | 200 / 404 | 公开资料卡；`likeReceived` 为本人打卡 `like_count` 之和 |
+| `/api/users/{id}/checkins` | GET | 游客 | `page, size` | 打卡列表（`content, checkinTime, images[], locationId, locationName, workTitle, likeCount, liked`） | 200 / 404 | 仅 `status=1` 的公开打卡，时间倒序 |
+| `/api/users/{id}/routes` | GET | 游客 | `page, size` | 路线摘要（含 `favoriteCount, favorited`） | 200 / 404 | 该用户 `status=2` 且 `source_type=2` 的自建路线 |
+| `/api/users/{id}/favorites` | GET | 游客 | `page, size` | 路线摘要（`favorited` 按查看人计算） | 200 / 404 | 与「我的收藏」同一份数据、同一分页口径 |
+
+**入口**：点位详情打卡流中的书友昵称、自建路线详情页的「编排者」、个人中心「我的公开主页」按钮。
+
+---
+
+## 十四、接口与需求对照
 
 | 需求编号 | 覆盖接口 |
 |----------|----------|
@@ -304,13 +335,15 @@
 | RT-01 ~ RT-06 | `GET /api/routes`、`/api/routes/{id}`、`/api/routes/{id}/progress`、`/api/me/routes`、`/api/me/routes/drafts`、`/submit`、`/withdraw` |
 | CI-01 ~ CI-05 | `POST /api/locations/{id}/checkins`、`GET /api/locations/{id}/checkins`、`/api/me/checkins` |
 | PF-01 ~ PF-03 | `/api/me`、`/api/submissions/mine`、`/api/me/checkins`、`/api/me/stats` |
+| 社交互动（A 档） | `POST/DELETE /api/checkins/{id}/like`、`POST/DELETE /api/routes/{id}/favorite`、`GET /api/me/favorites` |
+| 书友公开主页（B 档） | `GET /api/users/{id}`、`/checkins`、`/routes`、`/favorites` |
 | AU-01 ~ AU-03 | `/api/admin/users`、`/status`、`/records` |
 | AO-01 | `/api/admin/stats/overview`、`/checkins/trend` |
 | NFR-S04 | `/api/files/images`、`/api/files/images/batch` |
 
 ---
 
-## 十三、通用错误示例
+## 十五、通用错误示例
 
 ```json
 { "code": 1001, "message": "纬度不能为空", "data": null }
@@ -333,3 +366,5 @@
 | v1.0 | 2026-12-17 | 初版：10 个模块共 43 个接口，含统一响应、错误码与需求对照。 |
 | v1.1 | 2026-12-17 | 点位列表 / 地图接口增加 `tags`、`bbox` 参数，支持地图视野优先筛选。 |
 | v1.2 | 2026-12-17 | 新增「八、路线模块」（路线浏览 / 详情 / 完成度 / 我的路线 / 自建草稿 / 管理端审核），原八~十二章顺延为九~十三章；`stats/overview` 增加 `routeCount`；需求对照表增加 RT-01~RT-06、AR-10~AR-11 映射。 |
+| v1.3 | 2026-12-18 | 新增「十二、社交互动模块（A 档）」：打卡点赞 / 路线收藏（幂等 set）+ `GET /api/me/favorites`；打卡与路线响应补充 `likeCount`、`liked`、`favoriteCount`、`favorited`；原十二~十三章顺延为十三~十四章。 |
+| v1.4 | 2026-12-18 | 新增「十三、书友公开主页模块（B 档）」：`/api/users/{id}` 及其打卡 / 自建路线 / 收藏子列表；路线详情增加 `creatorId`、`creatorName`；原十三~十四章顺延为十四~十五章。明确「不做好友关系」，社交关系如需扩展只考虑单向关注。 |

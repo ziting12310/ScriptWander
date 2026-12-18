@@ -10,6 +10,7 @@ import { Camera, Copy, Crosshair, Loader2, MapPin } from 'lucide-vue-next'
 import PageLayout from '@/components/common/PageLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MiniMap from '@/components/map/MiniMap.vue'
+import LikeButton from '@/components/common/LikeButton.vue'
 import { fetchLocationCheckins, fetchLocationDetail } from '@/api/locations'
 import { ApiError } from '@/api/http'
 import { useAuth } from '@/composables/useAuth'
@@ -20,7 +21,7 @@ const PAGE_SIZE = 5
 
 const route = useRoute()
 const router = useRouter()
-const { isLoggedIn, isAdmin } = useAuth()
+const { isLoggedIn, isAdmin, user } = useAuth()
 
 const detail = ref<LocationDetail | null>(null)
 const loading = ref(true)
@@ -36,6 +37,12 @@ const id = computed(() => Number(route.params.id))
 const tags = computed(() => detail.value?.tags ?? [])
 const works = computed(() => detail.value?.works ?? [])
 const hasMore = computed(() => checkins.value.length < totalCheckins.value)
+
+/** 点赞结果回写到对应打卡记录（后端已返回最新计数） */
+function applyLike(record: Checkin, state: { liked: boolean; likeCount: number }) {
+  record.liked = state.liked
+  record.likeCount = state.likeCount
+}
 
 async function load() {
   if (!Number.isFinite(id.value)) return
@@ -210,7 +217,14 @@ watch(id, load)
                 </div>
                 <div class="min-w-0 flex-1 border-b border-dashed border-[#E8E0CF] pb-3">
                   <div class="flex items-baseline justify-between gap-2">
-                    <span class="text-[13px] font-medium text-[#2C2620]">{{ record.user?.username ?? '匿名书友' }}</span>
+                    <RouterLink
+                      v-if="record.user"
+                      :to="`/users/${record.user.id}`"
+                      class="text-[13px] font-medium text-[#2C2620] no-underline transition-opacity hover:opacity-70"
+                    >
+                      {{ record.user.username }}
+                    </RouterLink>
+                    <span v-else class="text-[13px] font-medium text-[#2C2620]">匿名书友</span>
                     <time class="shrink-0 text-[11px] text-[#9AA29C]">{{ formatTime(record.checkinTime) }}</time>
                   </div>
                   <p class="mt-1 text-[13px] leading-[22px] text-[#3B342C]">
@@ -227,6 +241,15 @@ watch(id, load)
                     >
                       <img :src="image" alt="打卡现场图" class="h-full w-full object-cover" />
                     </a>
+                  </div>
+                  <div class="mt-2 flex items-center gap-3">
+                    <LikeButton
+                      :checkin-id="record.id"
+                      :like-count="record.likeCount ?? 0"
+                      :liked="record.liked ?? false"
+                      :disabled="!!user && record.user?.id === user.id"
+                      @change="(state) => applyLike(record, state)"
+                    />
                   </div>
                 </div>
               </li>

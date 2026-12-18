@@ -27,10 +27,10 @@ public class RouteController {
 
     private final RouteService routeService;
 
-    @Operation(summary = "路线列表（仅已发布，官方优先）")
+    @Operation(summary = "路线列表（仅已发布，官方优先；登录后返回 favorited）")
     @GetMapping
     public Result<PageResult<RouteBriefVO>> list(RouteQuery query) {
-        return Result.ok(routeService.pagePublished(query));
+        return Result.ok(routeService.pagePublished(query, SecurityUtils.currentUserIdOrNull()));
     }
 
     @Operation(summary = "路线详情（匿名可访问，登录后返回 checked）")

@@ -52,7 +52,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/locations/*/checkin-eligibility").authenticated()
                         .requestMatchers(HttpMethod.GET, "/routes/*/progress").authenticated()
                         .requestMatchers(HttpMethod.GET, "/works/**", "/locations/**",
-                                "/routes/**", "/tags/**", "/uploads/**").permitAll()
+                                "/routes/**", "/tags/**", "/uploads/**", "/users/**").permitAll()
                         .requestMatchers("/admin/**").hasRole("ADMIN")
                         .anyRequest().authenticated())
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);

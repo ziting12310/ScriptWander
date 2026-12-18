@@ -79,6 +79,8 @@ erDiagram
 | 11 | operation_log | 操作日志表 | 可选 | 关键操作追溯 |
 | 12 | tag | 标签表 | 可选 | 加分项：标签筛选 |
 | 13 | location_tag | 点位-标签关联表 | 可选 | 加分项 |
+| 14 | user_like | 点赞表 | 可选（A 档） | 点赞对象为打卡 |
+| 15 | user_favorite | 路线收藏表 | 可选（A 档） | 收藏对象为已发布路线 |
 
 ---
 
@@ -270,6 +272,7 @@ erDiagram
 | location_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 打卡点位 |
 | content | VARCHAR(500) | 是 | NULL | — | 文字感想（可选） |
 | status | TINYINT | 否 | 1 | IDX | 1 正常 / 0 隐藏 |
+| like_count | INT UNSIGNED | 否 | 0 | — | 点赞数（冗余计数，与 user_like 明细同事务增减） |
 | checkin_time | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 打卡时间 |
 | created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
 
@@ -323,6 +326,7 @@ erDiagram
 | creator_id | BIGINT UNSIGNED | 是 | NULL | FK | 自建创建人（官方路线可为空） |
 | status | TINYINT | 否 | 0 | IDX | 0 草稿 / 1 待审核 / 2 已发布 / 3 审核拒绝 / 4 已撤回 / 5 已下架 |
 | stop_count | INT UNSIGNED | 否 | 0 | — | 成员数冗余（写入时同步维护） |
+| favorite_count | INT UNSIGNED | 否 | 0 | — | 收藏数（冗余计数，与 user_favorite 明细同事务增减） |
 | review_comment | VARCHAR(500) | 是 | NULL | — | 审核意见（拒绝时必填） |
 | reviewer_id | BIGINT UNSIGNED | 是 | NULL | FK | 审核人 |
 | reviewed_at | DATETIME | 是 | NULL | — | 审核时间 |
@@ -424,6 +428,53 @@ erDiagram
 
 ---
 
+### 3.13 user_like（点赞表，A 档）
+
+> 点赞对象固定为打卡（`target_type = 'checkin'`），保留 `target_type` 便于后续扩展到其他对象。
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| user_id | BIGINT UNSIGNED | 否 | — | FK | 点赞用户 |
+| target_type | VARCHAR(16) | 否 | 'checkin' | UK, IDX | 点赞目标类型 |
+| target_id | BIGINT UNSIGNED | 否 | — | UK, IDX | 目标 ID（当前为 checkin.id） |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 点赞时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_like_user | FK | user_id → app_user.id | 随用户删除 |
+| uk_like_user_target | UNIQUE | (user_id, target_type, target_id) | 同一用户对同一目标只能点一次 |
+| idx_like_target | INDEX | (target_type, target_id) | 按目标统计 / 批量查"我是否点赞" |
+
+> 业务规则：不能给自己的打卡点赞（service 层校验）；`checkin.like_count` 与明细在同一事务内 +1 / -1，且减号一侧用 `GREATEST(x-1, 0)` 兜底。
+
+---
+
+### 3.14 user_favorite（路线收藏表，A 档）
+
+> 收藏对象固定为已发布路线（`route.status = 2`）；下架后明细保留，列表不再展示。
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| user_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 收藏用户 |
+| route_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 收藏路线 |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 收藏时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_fav_user | FK | user_id → app_user.id | 随用户删除 |
+| fk_fav_route | FK | route_id → route.id | 随路线删除 |
+| uk_fav_user_route | UNIQUE | (user_id, route_id) | 同一路线只收藏一次 |
+| idx_fav_user_time | INDEX | (user_id, created_at) | "我的收藏"按时间倒序 |
+| idx_fav_route | INDEX | route_id | 按路线统计收藏数 |
+
+---
+
 ## 四、状态字典
 
 | 字段 | 值 | 含义 | 说明 |
@@ -483,6 +534,8 @@ erDiagram
 | checkin | 十万级以内 | 演示数百 |
 | route | 百级 | 演示 2~5 条官方 + 若干自建 |
 | route_stop | 千级以内 | 每路线 3~10 站 |
+| user_like | 十万级以内 | 演示数百 |
+| user_favorite | 万级以内 | 演示数十 |
 
 - 列表页统一分页（默认 10 条/页，最大 50）
 - 地图页一次最多返回 500 个点位摘要，超出按视野范围查询
@@ -497,3 +550,4 @@ erDiagram
 | v1.0 | 2026-12-17 | 初版：11 张表（8 必需 + 3 可选），含 ER 描述、索引、约束、状态字典。 |
 | v1.1 | 2026-12-17 | tag 表增加 `category` 字段，支持题材 / 朝代 / 体裁三类筛选（配合地图优先 UI）。 |
 | v1.2 | 2026-12-17 | 新增 route / route_stop 两张表（MUST），定义"路线 = 点位有序编排层、非打卡对象"；ER 图、表清单、状态字典、关键数据规则、容量估算同步刷新；operation_log.action 增加 ROUTE 动作。 |
+| v1.3 | 2026-12-18 | 新增社交层（A 档，增量脚本 `08_social_tables.sql`）：`user_like` 点赞表、`user_favorite` 路线收藏表，并为 `checkin` / `route` 增加 `like_count` / `favorite_count` 冗余计数；表清单、状态字典、容量估算同步刷新。 |

@@ -10,6 +10,7 @@ import { Compass, Loader2, Plus, Route as RouteIcon, Search } from 'lucide-vue-n
 import PageLayout from '@/components/common/PageLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import Pagination from '@/components/common/Pagination.vue'
+import FavoriteButton from '@/components/common/FavoriteButton.vue'
 import { fetchRouteProgress, fetchRoutes } from '@/api/routes'
 import { fetchWorks } from '@/api/works'
 import { useAuth } from '@/composables/useAuth'
@@ -38,6 +39,12 @@ const filters = reactive({
 const hasFilter = computed(
   () => Boolean(filters.workId || filters.sourceType || filters.keyword.trim()),
 )
+
+/** 收藏结果回写卡片（后端返回最新计数） */
+function applyFavorite(item: RouteBrief, state: { favorited: boolean; favoriteCount: number }) {
+  item.favorited = state.favorited
+  item.favoriteCount = state.favoriteCount
+}
 
 async function loadWorks() {
   try {
@@ -221,56 +228,66 @@ onMounted(() => {
 
     <template v-else-if="list.length">
       <div class="mt-4 grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        <button
-          v-for="item in list"
-          :key="item.id"
-          class="group overflow-hidden rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] text-left transition-transform hover:-translate-y-0.5 hover:shadow-md"
-          @click="openRoute(item.id)"
-        >
-          <!-- 封面：无封面时用纸底纹样 -->
-          <div class="relative h-[120px] overflow-hidden bg-[#EFE8DA]">
-            <img
-              v-if="item.coverUrl"
-              :src="item.coverUrl"
-              :alt="item.name"
-              class="h-full w-full object-cover"
-            />
-            <div
-              v-else
-              class="flex h-full w-full items-center justify-center"
-              style="background-image: repeating-linear-gradient(135deg, rgba(60, 79, 78, 0.05) 0 6px, transparent 6px 12px)"
-            >
-              <Compass class="h-7 w-7 text-[#8C5E38]/60" />
-            </div>
-            <span
-              class="absolute top-2 left-2 rounded-[2px] px-1.5 py-0.5 text-[11px]"
-              :class="
-                item.sourceType === 1
-                  ? 'bg-[#B0472F] text-[#F8F4EC]'
-                  : 'bg-[#3C4F4E] text-[#F8F4EC]'
-              "
-            >
-              {{ item.sourceType === 1 ? '官方' : '书友自建' }}
-            </span>
-          </div>
-
-          <div class="px-4 py-3">
-            <h2 class="font-display truncate text-[16px] text-[#2C2620]">{{ item.name }}</h2>
-            <p class="mt-0.5 truncate text-[12px] text-[#7C746A]">
-              {{ item.workTitle ? `《${item.workTitle}》` : '未关联作品' }}
-            </p>
-            <p v-if="item.summary" class="mt-1 line-clamp-2 text-[12px] leading-5 text-[#9AA29C]">
-              {{ item.summary }}
-            </p>
-            <div class="mt-2 flex items-center justify-between text-[11px]">
-              <span class="text-[#9AA29C]">{{ item.stopCount }} 个站点</span>
-              <span v-if="progressText(item.id)" class="text-[#B0472F]">{{ progressText(item.id) }}</span>
-              <span v-else class="text-[#3C4F4E] opacity-0 transition-opacity group-hover:opacity-100">
-                查看路线 →
+        <div v-for="item in list" :key="item.id" class="group relative">
+          <button
+            class="w-full overflow-hidden rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] text-left transition-transform hover:-translate-y-0.5 hover:shadow-md"
+            @click="openRoute(item.id)"
+          >
+            <!-- 封面：无封面时用纸底纹样 -->
+            <div class="relative h-[120px] overflow-hidden bg-[#EFE8DA]">
+              <img
+                v-if="item.coverUrl"
+                :src="item.coverUrl"
+                :alt="item.name"
+                class="h-full w-full object-cover"
+              />
+              <div
+                v-else
+                class="flex h-full w-full items-center justify-center"
+                style="background-image: repeating-linear-gradient(135deg, rgba(60, 79, 78, 0.05) 0 6px, transparent 6px 12px)"
+              >
+                <Compass class="h-7 w-7 text-[#8C5E38]/60" />
+              </div>
+              <span
+                class="absolute top-2 left-2 rounded-[2px] px-1.5 py-0.5 text-[11px]"
+                :class="
+                  item.sourceType === 1
+                    ? 'bg-[#B0472F] text-[#F8F4EC]'
+                    : 'bg-[#3C4F4E] text-[#F8F4EC]'
+                "
+              >
+                {{ item.sourceType === 1 ? '官方' : '书友自建' }}
               </span>
             </div>
+
+            <div class="px-4 py-3">
+              <h2 class="font-display truncate text-[16px] text-[#2C2620]">{{ item.name }}</h2>
+              <p class="mt-0.5 truncate text-[12px] text-[#7C746A]">
+                {{ item.workTitle ? `《${item.workTitle}》` : '未关联作品' }}
+              </p>
+              <p v-if="item.summary" class="mt-1 line-clamp-2 text-[12px] leading-5 text-[#9AA29C]">
+                {{ item.summary }}
+              </p>
+              <div class="mt-2 flex items-center justify-between text-[11px]">
+                <span class="text-[#9AA29C]">{{ item.stopCount }} 个站点</span>
+                <span v-if="progressText(item.id)" class="text-[#B0472F]">{{ progressText(item.id) }}</span>
+                <span v-else class="text-[#3C4F4E] opacity-0 transition-opacity group-hover:opacity-100">
+                  查看路线 →
+                </span>
+              </div>
+            </div>
+          </button>
+
+          <!-- 收藏按钮独立于卡片点击区，避免按钮嵌套 -->
+          <div class="absolute top-2 right-2 rounded-full bg-[#FBF8F1]/92 px-2 py-1 shadow-sm">
+            <FavoriteButton
+              :route-id="item.id"
+              :favorite-count="item.favoriteCount ?? 0"
+              :favorited="item.favorited ?? false"
+              @change="(state) => applyFavorite(item, state)"
+            />
           </div>
-        </button>
+        </div>
       </div>
 
       <div class="mt-5">

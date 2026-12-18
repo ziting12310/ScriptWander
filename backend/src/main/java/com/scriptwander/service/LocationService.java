@@ -26,6 +26,7 @@ import com.scriptwander.mapper.LocationTagMapper;
 import com.scriptwander.mapper.LocationWorkMapper;
 import com.scriptwander.mapper.TagMapper;
 import com.scriptwander.mapper.WorkMapper;
+import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.AdminLocationVO;
 import com.scriptwander.vo.CheckinUserVO;
 import com.scriptwander.vo.CheckinVO;
@@ -44,6 +45,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.function.Function;
 import java.util.stream.Collectors;
 
@@ -91,6 +93,8 @@ public class LocationService {
     private final CheckinImageMapper checkinImageMapper;
 
     private final AppUserMapper appUserMapper;
+
+    private final InteractionService interactionService;
 
     public PageResult<LocationBriefVO> pageLocations(LocationQuery query) {
         LambdaQueryWrapper<Location> wrapper = new LambdaQueryWrapper<Location>()
@@ -447,12 +451,16 @@ public class LocationService {
         Map<Long, AppUser> users = appUserMapper.selectBatchIds(
                         checkins.stream().map(Checkin::getUserId).distinct().toList())
                 .stream().collect(Collectors.toMap(AppUser::getId, Function.identity()));
+        Set<Long> likedIds = interactionService.likedCheckinIds(
+                SecurityUtils.currentUserIdOrNull(), checkins.stream().map(Checkin::getId).toList());
         return checkins.stream().map(checkin -> {
             CheckinVO vo = new CheckinVO();
             vo.setId(checkin.getId());
             vo.setContent(checkin.getContent());
             vo.setCheckinTime(checkin.getCheckinTime());
             vo.setImages(images.getOrDefault(checkin.getId(), List.of()));
+            vo.setLikeCount(checkin.getLikeCount() == null ? 0 : checkin.getLikeCount());
+            vo.setLiked(likedIds.contains(checkin.getId()));
             AppUser user = users.get(checkin.getUserId());
             if (user != null) {
                 vo.setUser(new CheckinUserVO(user.getId(), user.getUsername(), user.getAvatarUrl()));

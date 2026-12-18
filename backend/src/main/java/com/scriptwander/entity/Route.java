@@ -33,6 +33,9 @@ public class Route {
 
     private Integer stopCount;
 
+    /** 收藏数（冗余，随收藏增减） */
+    private Integer favoriteCount;
+
     private String reviewComment;
 
     private Long reviewerId;
