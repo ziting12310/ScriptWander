@@ -10,17 +10,18 @@ import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import L from 'leaflet'
 import 'leaflet/dist/leaflet.css'
 import { fetchLocationsMap } from '@/api/locations'
+import { showToast } from '@/composables/useToast'
 import { wgs84ToGcj02 } from '@/utils/geo'
-import type { LocationPoint, MapFilters } from '@/types'
+import type { LocationMapPoint, MapFilters } from '@/types'
 
 const props = defineProps<{ filters: MapFilters; selectedId?: number }>()
 
 const emit = defineEmits<{
-  (e: 'select', payload: { point: LocationPoint; x: number; y: number }): void
+  (e: 'select', payload: { point: LocationMapPoint; x: number; y: number }): void
   (e: 'map-click'): void
   (e: 'count-change', count: number): void
   (e: 'loading', value: boolean): void
-  (e: 'data', points: LocationPoint[]): void
+  (e: 'data', points: LocationMapPoint[]): void
   (e: 'reposition', pos: { x: number; y: number } | null): void
 }>()
 
@@ -28,11 +29,12 @@ const container = ref<HTMLDivElement | null>(null)
 let map: L.Map | null = null
 let layer: L.LayerGroup | null = null
 let debounceTimer: number | undefined
+let controller: AbortController | null = null
 const markerIndex = new Map<number, L.Marker>()
 const HOME = { center: [35, 105] as [number, number], zoom: 4 }
 
 /** 折角书签标记：官方点位朱砂色 / 普通点位黛青色 */
-function bookmarkIcon(p: LocationPoint, selected: boolean): L.DivIcon {
+function bookmarkIcon(p: LocationMapPoint, selected: boolean): L.DivIcon {
   const color = p.sourceType === 2 ? '#B0472F' : '#3C4F4E'
   const html =
     `<svg width="24" height="32" viewBox="0 0 24 32">` +
@@ -59,7 +61,7 @@ function clusterIcon(n: number): L.DivIcon {
   })
 }
 
-function addMarker(p: LocationPoint) {
+function addMarker(p: LocationMapPoint) {
   if (!map || !layer) return
   // 底图为高德瓦片（GCJ-02），点位数据为 WGS84，渲染前转换避免偏移
   const [gLat, gLng] = wgs84ToGcj02(p.latitude, p.longitude)
@@ -76,7 +78,7 @@ function addMarker(p: LocationPoint) {
   layer.addLayer(m)
 }
 
-function render(points: LocationPoint[]) {
+function render(points: LocationMapPoint[]) {
   if (!map || !layer) return
   layer.clearLayers()
   markerIndex.clear()
@@ -86,7 +88,7 @@ function render(points: LocationPoint[]) {
     const scale = Math.pow(2, 4 - zoom)
     const cellLng = 8 * scale
     const cellLat = 5 * scale
-    const groups = new Map<string, LocationPoint[]>()
+    const groups = new Map<string, LocationMapPoint[]>()
     for (const p of points) {
       const key = `${Math.floor(p.longitude / cellLng)}:${Math.floor(p.latitude / cellLat)}`
       const arr = groups.get(key)
@@ -114,13 +116,19 @@ function render(points: LocationPoint[]) {
 
 async function refresh() {
   if (!map) return
+  // 取消上一次仍在途的请求，避免快速平移时旧结果覆盖新视野
+  controller?.abort()
+  const current = new AbortController()
+  controller = current
   emit('loading', true)
   try {
     const b = map.getBounds()
     const pts = await fetchLocationsMap(
       { minLng: b.getWest(), minLat: b.getSouth(), maxLng: b.getEast(), maxLat: b.getNorth() },
       props.filters,
+      current.signal,
     )
+    if (controller !== current) return
     render(pts)
     emit('count-change', pts.length)
     emit('data', pts)
@@ -128,8 +136,15 @@ async function refresh() {
     if (props.selectedId != null && !pts.some((p) => p.id === props.selectedId)) {
       emit('reposition', null)
     }
+  } catch (error) {
+    if (error instanceof DOMException && error.name === 'AbortError') return
+    if (controller !== current) return
+    render([])
+    emit('count-change', 0)
+    emit('data', [])
+    showToast('地图书签加载失败，请稍后重试', 'error')
   } finally {
-    emit('loading', false)
+    if (controller === current) emit('loading', false)
   }
 }
 
@@ -182,6 +197,7 @@ onMounted(() => {
 
 onBeforeUnmount(() => {
   window.clearTimeout(debounceTimer)
+  controller?.abort()
   map?.remove()
   map = null
   layer = null
@@ -199,8 +215,10 @@ watch(
   },
 )
 
+/** 传入 WGS84 坐标，内部转换为底图所需的 GCJ-02 */
 function flyTo(lat: number, lng: number, zoom = 6) {
-  map?.flyTo([lat, lng], zoom, { duration: 0.6 })
+  const [gLat, gLng] = wgs84ToGcj02(lat, lng)
+  map?.flyTo([gLat, gLng], zoom, { duration: 0.6 })
 }
 
 function resetView() {

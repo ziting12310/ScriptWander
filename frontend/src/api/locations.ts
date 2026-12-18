@@ -1,5 +1,16 @@
-import { LOCATIONS } from '@/data/locations'
-import type { LocationPoint, MapFilters, WorkBrief } from '@/types'
+/**
+ * 点位 / 标签接口（docs/02-design/api-spec.md 四、点位模块）
+ */
+import { http } from '@/api/http'
+import type {
+  Checkin,
+  LocationBrief,
+  LocationDetail,
+  LocationMapPoint,
+  MapFilters,
+  PageResult,
+  TagItem,
+} from '@/types'
 
 export interface BBox {
   minLng: number
@@ -8,40 +19,51 @@ export interface BBox {
   maxLat: number
 }
 
-/** 模拟网络延迟；接入后端后替换为 axios.get('/api/locations/map', { params }) */
-const NETWORK_DELAY = 120
-const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms))
-
-function matches(p: LocationPoint, f: MapFilters): boolean {
-  if (p.status !== 1) return false // 下架点位不出现在地图（PRD EX-04）
-  if (f.tags.length && !p.tags.some((t) => f.tags.includes(t))) return false
-  if (f.dynasties.length && !f.dynasties.includes(p.dynasty)) return false
-  if (f.genres.length && !f.genres.includes(p.genre)) return false
-  if (f.workId != null && !p.works.some((w) => w.id === f.workId)) return false
-  return true
-}
-
-/** 视野范围 + 筛选条件拉取点位（api-spec: GET /api/locations/map） */
-export async function fetchLocationsMap(box: BBox, filters: MapFilters): Promise<LocationPoint[]> {
-  await sleep(NETWORK_DELAY)
-  return LOCATIONS.filter(
-    (p) =>
-      p.latitude >= box.minLat &&
-      p.latitude <= box.maxLat &&
-      p.longitude >= box.minLng &&
-      p.longitude <= box.maxLng &&
-      matches(p, filters),
+/** 视野范围 + 筛选条件拉取地图标记点，单次最多 500 个 */
+export function fetchLocationsMap(
+  box: BBox,
+  filters: MapFilters,
+  signal?: AbortSignal,
+): Promise<LocationMapPoint[]> {
+  return http.get<LocationMapPoint[]>(
+    '/locations/map',
+    {
+      bbox: `${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}`,
+      tags: filters.tagIds.length ? filters.tagIds : undefined,
+      workId: filters.workId,
+    },
+    signal,
   )
 }
 
-/** 作品清单（书库筛选 / 搜索用） */
-export async function fetchWorks(): Promise<WorkBrief[]> {
-  await sleep(NETWORK_DELAY)
-  const seen = new Map<number, WorkBrief>()
-  for (const p of LOCATIONS) {
-    for (const w of p.works) {
-      if (!seen.has(w.id)) seen.set(w.id, w)
-    }
-  }
-  return [...seen.values()]
+/** 点位详情（含近期打卡；下架点位返回 404） */
+export function fetchLocationDetail(id: number): Promise<LocationDetail> {
+  return http.get<LocationDetail>(`/locations/${id}`)
+}
+
+/** 点位打卡列表（时间倒序） */
+export function fetchLocationCheckins(
+  id: number,
+  page = 1,
+  size = 5,
+): Promise<PageResult<Checkin>> {
+  return http.get<PageResult<Checkin>>(`/locations/${id}/checkins`, { page, size })
+}
+
+/** 点位列表（搜索浮层用） */
+export function fetchLocations(params: {
+  keyword?: string
+  page?: number
+  size?: number
+}): Promise<PageResult<LocationBrief>> {
+  return http.get<PageResult<LocationBrief>>('/locations', {
+    keyword: params.keyword,
+    page: params.page ?? 1,
+    size: params.size ?? 10,
+  })
+}
+
+/** 全部标签（按 category 分组：题材 / 朝代 / 体裁） */
+export function fetchTags(): Promise<TagItem[]> {
+  return http.get<TagItem[]>('/tags')
 }

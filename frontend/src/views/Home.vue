@@ -1,22 +1,25 @@
 <script setup lang="ts">
 /**
- * Home · 书页疆域 —— 首页（主地图页）
+ * Home · 书页疆域 —— P-01 首页（主地图页）
  *
- * 地图是页面绝对主角：全屏 ChinaMap + 折角书签点位 + 轻量浮卡 + 默认收起的筛选抽屉。
+ * 地图是页面绝对主角：全屏中国地图 + 折角书签点位 + 轻量浮卡 + 默认收起的筛选抽屉。
  * 业务约束继承 PRD：游客可漫游浏览；投稿 / 打卡入口仅登录后可见；
  * 业务链路（投稿 → 审核 → 上线 → 打卡）不变，此处仅做 UI 层接线。
  */
-import { onBeforeUnmount, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { RotateCcw, Search } from 'lucide-vue-next'
 import ChinaMap from '@/components/map/ChinaMap.vue'
+import MapSearch from '@/components/map/MapSearch.vue'
 import LocationCard from '@/components/LocationCard.vue'
-import PointDetailDialog from '@/components/PointDetailDialog.vue'
 import FilterDrawer from '@/components/FilterDrawer.vue'
 import MobileTabBar from '@/components/common/MobileTabBar.vue'
 import { useAuth } from '@/composables/useAuth'
-import { fetchWorks } from '@/api/locations'
-import type { LocationPoint, MapFilters, WorkBrief } from '@/types'
+import { fetchLocationDetail, fetchTags } from '@/api/locations'
+import { fetchWorks } from '@/api/works'
+import type { LocationBrief, LocationDetail, LocationMapPoint, MapFilters, TagItem, WorkBrief } from '@/types'
+
+defineOptions({ name: 'HomeView' })
 
 /**
  * 宣纸纹理背景（public 静态资源）：frontend/public/assets/bg-rice-paper-texture.webp
@@ -24,35 +27,72 @@ import type { LocationPoint, MapFilters, WorkBrief } from '@/types'
  */
 const BG_TEXTURE_URL = '/assets/bg-rice-paper-texture.webp'
 
+const route = useRoute()
 const router = useRouter()
-const { user, isGuest, logout } = useAuth()
+const { isGuest, displayName, logout } = useAuth()
 
 const mapRef = ref<InstanceType<typeof ChinaMap> | null>(null)
 const drawerOpen = ref(false)
+const searchOpen = ref(false)
 const loading = ref(false)
 const count = ref(0)
 const works = ref<WorkBrief[]>([])
-const allPoints = ref<LocationPoint[]>([])
-const filters = ref<MapFilters>({ tags: [], dynasties: [], genres: [], workId: undefined })
-const selected = ref<{ point: LocationPoint; x: number; y: number } | null>(null)
-const detailOpen = ref(false)
-const detailPoint = ref<LocationPoint | null>(null)
+const tags = ref<TagItem[]>([])
+const filters = ref<MapFilters>({ tagIds: [], workId: undefined })
+const selected = ref<{ point: LocationMapPoint; x: number; y: number } | null>(null)
+const detail = ref<LocationDetail | null>(null)
+const detailLoading = ref(false)
 const toast = ref('')
 let toastTimer: number | undefined
+let detailSeq = 0
 
-function showToast(msg: string) {
-  toast.value = msg
+function showLocalToast(message: string) {
+  toast.value = message
   window.clearTimeout(toastTimer)
   toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
 }
 
-function onSelect(payload: { point: LocationPoint; x: number; y: number }) {
+/** 加载筛选选项：作品清单 + 标签字典 */
+async function loadOptions() {
+  try {
+    const [workPage, tagList] = await Promise.all([fetchWorks({ page: 1, size: 50 }), fetchTags()])
+    works.value = workPage.list.map((item) => ({ id: item.id, title: item.title, author: item.author }))
+    tags.value = tagList
+  } catch {
+    // 选项加载失败不阻塞地图主体，仅失去筛选项
+  }
+}
+
+function onSelect(payload: { point: LocationMapPoint; x: number; y: number }) {
   selected.value = payload
+  void loadDetail(payload.point.id)
+}
+
+/** 地图接口只返回精简字段，浮卡打开时补拉详情（关联作品 / 投稿理由） */
+async function loadDetail(id: number) {
+  const seq = ++detailSeq
+  detail.value = null
+  detailLoading.value = true
+  try {
+    const result = await fetchLocationDetail(id)
+    if (seq === detailSeq) detail.value = result
+  } catch {
+    if (seq === detailSeq) detail.value = null
+  } finally {
+    if (seq === detailSeq) detailLoading.value = false
+  }
+}
+
+function closeSelected() {
+  detailSeq += 1
+  selected.value = null
+  detail.value = null
+  detailLoading.value = false
 }
 
 function onReposition(pos: { x: number; y: number } | null) {
   if (!pos) {
-    selected.value = null
+    closeSelected()
     return
   }
   if (selected.value) {
@@ -67,7 +107,7 @@ async function toggleLogin() {
     return
   }
   await logout()
-  showToast('已退出登录')
+  showLocalToast('已退出登录')
 }
 
 function onSubmitSpot() {
@@ -79,50 +119,21 @@ function onSubmitSpot() {
 }
 
 function startRoam() {
-  showToast('拖拽平移、滚轮缩放，点击书签查看文学内容')
+  showLocalToast('拖拽平移、滚轮缩放，点击书签查看文学内容')
 }
 
-function locatePoint(p: LocationPoint) {
-  mapRef.value?.flyTo(p.latitude, p.longitude, 6)
-  selected.value = { point: p, x: window.innerWidth / 2, y: window.innerHeight / 2 }
-  drawerOpen.value = false
-}
-
-function locateWork(w: WorkBrief) {
-  filters.value = { ...filters.value, workId: w.id }
-  drawerOpen.value = false
-  showToast(`已按作品《${w.title}》过滤地图书签`)
-}
-
-function onCardWork(workId: number) {
-  filters.value = { ...filters.value, workId }
-  selected.value = null
-  showToast('已按该作品过滤地图书签')
-}
-
-/** 打开点位详情弹窗（浮卡「查看详情」） */
-function openDetail() {
-  if (!selected.value) return
-  detailPoint.value = selected.value.point
-  detailOpen.value = true
-}
-
-function closeDetail() {
-  detailOpen.value = false
-}
-
-/** 详情弹窗内「在地图中查看」：回到地图并居中该点位 */
-function locateFromDialog(p: LocationPoint) {
-  detailOpen.value = false
-  selected.value = null
-  mapRef.value?.flyTo(p.latitude, p.longitude, 8)
-}
-
-/** 详情弹窗内打卡：登录后才进入打卡表单（打卡需上传 ≥1 张图片） */
-function onDialogCheckin() {
-  const id = detailPoint.value?.id
+/** 浮卡「查看详情」→ P-03 点位详情页；地图视野由 KeepAlive 保留 */
+function openPointDetail() {
+  const id = selected.value?.point.id
   if (id == null) return
-  detailOpen.value = false
+  void router.push(`/locations/${id}`)
+}
+
+/** 浮卡 / 详情内「去打卡」 */
+function goCheckin() {
+  const id = selected.value?.point.id
+  if (id == null) return
+  closeSelected()
   if (isGuest.value) {
     void router.push({ path: '/login', query: { redirect: `/locations/${id}/checkin` } })
     return
@@ -130,48 +141,53 @@ function onDialogCheckin() {
   void router.push(`/locations/${id}/checkin`)
 }
 
-/** 游客在详情弹窗点击「登录后打卡」：登录后回跳到该点位打卡页 */
-function onRequireLogin() {
-  const id = detailPoint.value?.id
-  detailOpen.value = false
-  void router.push({
-    path: '/login',
-    query: { redirect: id == null ? '/' : `/locations/${id}/checkin` },
-  })
+function openWork(workId: number) {
+  void router.push(`/works/${workId}`)
 }
 
-/** 浮卡「去打卡」：仅登录用户可见 */
-function onCardCheckin() {
-  const id = selected.value?.point.id
-  if (id == null) return
-  selected.value = null
-  void router.push(`/locations/${id}/checkin`)
+function onPickLocation(point: LocationBrief) {
+  closeSelected()
+  drawerOpen.value = false
+  mapRef.value?.flyTo(point.latitude, point.longitude, 8)
 }
 
-function onDialogWork(workId: number) {
-  filters.value = { ...filters.value, workId }
-  detailOpen.value = false
-  selected.value = null
-  showToast('已按该作品过滤地图书签')
+function onPickWork(work: WorkBrief) {
+  searchOpen.value = false
+  filters.value = { ...filters.value, workId: work.id }
+  showLocalToast(`已按作品《${work.title}》过滤书签`)
 }
 
-function onDialogFilterTag(tag: string) {
-  filters.value = { ...filters.value, tags: [tag] }
-  detailOpen.value = false
-  selected.value = null
-  showToast(`已按标签「${tag}」过滤地图书签`)
+/** 支持从详情页 / 作品页带条件回到地图：workId、tagId、focus 坐标 */
+function applyQuery() {
+  const query = route.query
+  const workId = Number(query.workId)
+  if (Number.isFinite(workId) && workId > 0) {
+    filters.value = { ...filters.value, workId }
+  }
+  const tagId = Number(query.tagId)
+  if (Number.isFinite(tagId) && tagId > 0) {
+    filters.value = { ...filters.value, tagIds: [tagId] }
+  }
+  const lat = Number(query.lat)
+  const lng = Number(query.lng)
+  if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+    mapRef.value?.flyTo(lat, lng, 9)
+  }
 }
 
 function onEsc(e: KeyboardEvent) {
   if (e.key !== 'Escape') return
-  if (detailOpen.value) return // 弹窗自行处理 Esc
-  if (selected.value) selected.value = null
+  if (searchOpen.value) return // 搜索浮层自行处理 Esc
+  if (selected.value) closeSelected()
   else drawerOpen.value = false
 }
 
+watch(() => route.query, applyQuery, { deep: true })
+
 onMounted(() => {
   window.addEventListener('keydown', onEsc)
-  void fetchWorks().then((w) => (works.value = w))
+  void loadOptions()
+  applyQuery()
 })
 
 onBeforeUnmount(() => {
@@ -193,27 +209,25 @@ onBeforeUnmount(() => {
       :filters="filters"
       :selected-id="selected?.point.id"
       @select="onSelect"
-      @map-click="selected = null"
+      @map-click="closeSelected"
       @count-change="count = $event"
       @loading="loading = $event"
-      @data="allPoints = $event"
       @reposition="onReposition"
     />
 
     <!-- ═══════════ 顶部渐变遮罩 z-1：宣纸渐隐，保证导航可读 ═══════════ -->
     <div
-      class="pointer-events-none absolute inset-x-0 top-0 z-[1] h-[560px]"
-      style="background: linear-gradient(180deg, rgba(248, 244, 236, 0.92) 0%, rgba(248, 244, 236, 0) 100%)"
+      class="pointer-events-none absolute inset-x-0 top-0 z-[1] h-[180px]"
+      style="background: linear-gradient(180deg, rgba(248, 244, 236, 0.9) 0%, rgba(248, 244, 236, 0) 100%)"
     ></div>
 
-    <!-- ═══════════ 内容层 z-2（透传指针事件，地图可在文字下方拖拽） ═══════════ -->
+    <!-- ═══════════ 内容层 z-2（仅导航可交互，地图始终可拖拽） ═══════════ -->
     <div class="pointer-events-none relative z-[2] mx-auto max-w-[1400px]">
-      <!-- 顶部导航栏 -->
-      <nav class="pointer-events-auto relative flex items-center justify-between px-16 pt-5 pb-3 max-md:px-5 max-md:pt-4">
+      <nav class="pointer-events-auto relative flex items-center justify-between px-8 pt-4 pb-3 max-md:px-4 max-md:pt-3">
         <!-- 左：品牌字标 -->
         <RouterLink
           to="/"
-          class="font-display text-[36px] leading-none text-scrollland-ink-dark no-underline select-none max-md:text-[28px]"
+          class="font-display text-[28px] leading-none text-scrollland-ink-dark no-underline select-none max-md:text-[24px]"
         >
           纸间行迹
         </RouterLink>
@@ -222,34 +236,41 @@ onBeforeUnmount(() => {
         <div class="absolute left-1/2 flex -translate-x-1/2 gap-7 max-md:hidden">
           <RouterLink
             to="/"
-            class="font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
+            class="font-sans text-[13px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
           >
             文学地图
           </RouterLink>
           <RouterLink
             to="/works"
-            class="font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
+            class="font-sans text-[13px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
           >
             作品库
           </RouterLink>
           <RouterLink
             to="/routes"
-            class="font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
+            class="font-sans text-[13px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
           >
             路线
           </RouterLink>
         </div>
 
-        <!-- 右：操作区 -->
-        <div class="flex items-center gap-6">
+        <!-- 右：搜索 / 登录 / 投稿 -->
+        <div class="flex items-center gap-3">
           <button
-            class="max-md:hidden cursor-pointer border-none bg-transparent font-sans text-[14px] font-medium text-scrollland-ink-text transition-opacity hover:opacity-60"
-            @click="toggleLogin"
+            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/80 text-[#3C4F4E] transition-colors hover:border-[#3C4F4E]"
+            aria-label="搜索地点或作品"
+            @click="searchOpen = true"
           >
-            {{ isGuest ? '登录' : `${user?.username} · 退出` }}
+            <Search class="h-4 w-4" />
           </button>
           <button
-            class="rounded-full bg-scrollland-ink-dark px-4 py-3 text-[#f8f4ec] transition-all hover:bg-[#443c32] active:scale-95"
+            class="max-md:hidden cursor-pointer border-none bg-transparent font-sans text-[13px] font-medium text-scrollland-ink-text transition-opacity hover:opacity-60"
+            @click="toggleLogin"
+          >
+            {{ isGuest ? '登录' : `${displayName} · 退出` }}
+          </button>
+          <button
+            class="rounded-full bg-scrollland-ink-dark px-4 py-2 text-[13px] text-[#f8f4ec] transition-all hover:bg-[#443c32] active:scale-95"
             @click="onSubmitSpot"
           >
             投稿点位
@@ -257,81 +278,47 @@ onBeforeUnmount(() => {
         </div>
       </nav>
 
-      <!-- Hero 主区（地图之上，文字不拦截地图拖拽） -->
-      <main class="flex flex-col items-center px-4 pt-14 pb-20 text-center">
-        <h1
-          class="font-display mb-4 max-w-[780px] text-[clamp(32px,5vw,56px)] leading-[1.08] font-medium text-scrollland-ink-dark"
+      <!-- 地图上的轻提示入口（不遮挡地图中心） -->
+      <div class="mt-1 flex justify-center max-md:hidden">
+        <button
+          class="pointer-events-auto flex items-center gap-2 rounded-full border border-[#D9D0BE]/80 bg-[#F8F4EC]/70 px-4 py-1.5 text-[12px] text-[#7C746A] backdrop-blur-[6px] transition-colors hover:text-[#2C2620]"
+          @click="startRoam"
         >
-          漫游书页疆域，寻访文学实景点位
-        </h1>
-        <p class="font-sans mb-8 max-w-[480px] text-lg text-scrollland-ink-muted">
-          徜徉中国地图，探寻小说名篇发生地，打卡故事照进现实的角落
-        </p>
-
-        <!-- ═══ 液态毛玻璃卡片 ═══ -->
-        <div
-          class="pointer-events-auto relative min-h-[190px] w-[660px] overflow-hidden rounded-[40px] border-2 border-scrollland-scroll-brown/30 bg-scrollland-scroll-brown/[0.08] shadow-lg backdrop-blur-[18px] max-md:w-[calc(100vw_-_40px)]"
-        >
-          <p
-            class="absolute top-1/2 left-7 w-[calc(100%_-_56px)] -translate-y-1/2 font-sans text-lg break-words text-scrollland-scroll-brown max-md:text-base"
-          >
-            探索全国各地小说故事原型地点，浏览文人足迹，筛选作品、标签来发现更多点位……
-          </p>
-
-          <!-- 左下：筛选入口 -->
-          <button
-            aria-label="打开点位筛选面板"
-            class="absolute bottom-4 left-4 flex h-10 w-10 items-center justify-center rounded-full border border-scrollland-scroll-brown/40 backdrop-blur-[12px] transition-transform hover:scale-105"
-            @click="drawerOpen = !drawerOpen"
-          >
-            <Search class="h-[18px] w-[18px] text-scrollland-scroll-brown" />
-          </button>
-
-          <!-- 右下：主 CTA -->
-          <button
-            class="absolute right-4 bottom-4 rounded-full bg-scrollland-ink-dark px-5 py-2.5 text-[#f8f4ec] transition-all hover:bg-[#443c32] active:scale-95"
-            @click="startRoam"
-          >
-            开启地图漫游
-          </button>
-        </div>
-      </main>
+          <Search class="h-3.5 w-3.5" />
+          拖拽漫游，点击书签查看点位
+        </button>
+      </div>
     </div>
 
     <!-- ═══════════ 浮层：筛选面板（默认收起） ═══════════ -->
     <FilterDrawer
       v-model:open="drawerOpen"
       v-model:filters="filters"
+      :tags="tags"
       :works="works"
-      :points="allPoints"
       :count="count"
-      @locate-point="locatePoint"
-      @locate-work="locateWork"
     />
 
     <!-- ═══════════ 浮层：点位轻量浮卡 ═══════════ -->
     <LocationCard
       v-if="selected"
       :point="selected.point"
+      :detail="detail"
+      :loading-detail="detailLoading"
       :pos="{ x: selected.x, y: selected.y }"
       :logged="!isGuest"
-      @close="selected = null"
-      @detail="openDetail"
-      @checkin="onCardCheckin"
-      @work="onCardWork"
+      @close="closeSelected"
+      @detail="openPointDetail"
+      @checkin="goCheckin"
+      @work="openWork"
     />
 
-    <!-- ═══════════ 浮层：点位详情弹窗（P-02b） ═══════════ -->
-    <PointDetailDialog
-      :open="detailOpen"
-      :point="detailPoint"
-      :logged="!isGuest"
-      @close="closeDetail"
-      @checkin="onDialogCheckin"
-      @require-login="onRequireLogin"
-      @locate="locateFromDialog"
-      @work="onDialogWork"
-      @filter-tag="onDialogFilterTag"
+    <!-- ═══════════ 浮层：搜索（地点定位 / 作品过滤） ═══════════ -->
+    <MapSearch
+      :open="searchOpen"
+      @close="searchOpen = false"
+      @pick-location="onPickLocation"
+      @pick-work="onPickWork"
     />
 
     <!-- 底部信息条（移动端让位给底部 Tab） -->
@@ -366,7 +353,7 @@ onBeforeUnmount(() => {
       :style="{ width: loading ? '100%' : '0%', opacity: loading ? 1 : 0 }"
     ></div>
 
-    <!-- Toast 提示 -->
+    <!-- 本地 Toast 提示 -->
     <Transition name="toast">
       <div
         v-if="toast"

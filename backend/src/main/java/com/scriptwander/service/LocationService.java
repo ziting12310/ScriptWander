@@ -28,6 +28,7 @@ import com.scriptwander.vo.CheckinVO;
 import com.scriptwander.vo.LocationBriefVO;
 import com.scriptwander.vo.LocationDetailVO;
 import com.scriptwander.vo.LocationMapVO;
+import com.scriptwander.vo.TagVO;
 import com.scriptwander.vo.WorkBriefVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -102,8 +103,26 @@ public class LocationService {
         vo.setDescription(location.getDescription());
         vo.setSourceType(location.getSourceType());
         vo.setWorks(loadWorks(List.of(id)).getOrDefault(id, List.of()));
+        vo.setTags(loadTagVOs(id));
         vo.setRecentCheckins(recentCheckins(id));
         return vo;
+    }
+
+    /** 点位文脉标签（含 id，供前端点击跳转地图筛选） */
+    private List<TagVO> loadTagVOs(Long locationId) {
+        List<LocationTag> links = locationTagMapper.selectList(new LambdaQueryWrapper<LocationTag>()
+                .eq(LocationTag::getLocationId, locationId));
+        if (links.isEmpty()) {
+            return List.of();
+        }
+        Map<Long, Tag> tags = tagMapper.selectBatchIds(
+                        links.stream().map(LocationTag::getTagId).distinct().toList())
+                .stream().collect(Collectors.toMap(Tag::getId, Function.identity()));
+        return links.stream()
+                .map(link -> tags.get(link.getTagId()))
+                .filter(java.util.Objects::nonNull)
+                .map(TagVO::from)
+                .toList();
     }
 
     public List<LocationMapVO> mapLocations(LocationQuery query) {

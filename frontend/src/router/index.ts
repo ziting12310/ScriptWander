@@ -27,6 +27,9 @@ declare module 'vue-router' {
 const Placeholder = () => import('@/views/Placeholder.vue')
 const AdminPlaceholder = () => import('@/views/admin/AdminPlaceholder.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
+const LocationDetail = () => import('@/views/LocationDetail.vue')
+const WorkLibrary = () => import('@/views/WorkLibrary.vue')
+const WorkDetail = () => import('@/views/WorkDetail.vue')
 
 const routes: RouteRecordRaw[] = [
   // ── 用户端 ──────────────────────────────────────────────
@@ -34,8 +37,8 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/locations/:id',
     name: 'location-detail',
-    component: Placeholder,
-    meta: { title: '点位详情', phase: '阶段 1' },
+    component: LocationDetail,
+    meta: { title: '点位详情' },
   },
   {
     path: '/locations/:id/checkin',
@@ -43,12 +46,12 @@ const routes: RouteRecordRaw[] = [
     component: Placeholder,
     meta: { title: '打卡', phase: '阶段 2', requiresAuth: true },
   },
-  { path: '/works', name: 'works', component: Placeholder, meta: { title: '作品库', phase: '阶段 1' } },
+  { path: '/works', name: 'works', component: WorkLibrary, meta: { title: '作品库' } },
   {
     path: '/works/:id',
     name: 'work-detail',
-    component: Placeholder,
-    meta: { title: '作品详情', phase: '阶段 1' },
+    component: WorkDetail,
+    meta: { title: '作品详情' },
   },
   {
     path: '/submit',
