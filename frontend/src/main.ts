@@ -19,7 +19,7 @@ setUnauthorizedHandler(() => {
   const current = router.currentRoute.value
   if (current.meta.requiresAuth || current.meta.requiresAdmin) {
     void router.replace({
-      path: current.meta.requiresAdmin ? '/admin/login' : '/login',
+      path: '/login',
       query: { redirect: current.fullPath },
     })
   }

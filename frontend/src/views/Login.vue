@@ -1,6 +1,10 @@
 <script setup lang="ts">
 /**
- * 登录页（P-09）：同时服务用户端 /login 与后台 /admin/login
+ * 登录页（P-09）：全站唯一登录入口
+ *
+ * 约定：登录页只做「账号密码是否正确」，不做任何角色判断。
+ * 管理员与书友用同一个页面对话框；登录成功后回到原页面（或首页），
+ * 能否进入后台由路由守卫 / 后端 403 决定，与登录页无关。
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -18,7 +22,6 @@ const password = ref('')
 const loading = ref(false)
 const errorMessage = ref('')
 
-const isAdminEntry = computed(() => Boolean(route.meta.adminEntry))
 const redirectTarget = computed(() => {
   const value = route.query.redirect
   return typeof value === 'string' && value.startsWith('/') ? value : ''
@@ -36,12 +39,7 @@ async function submit() {
   errorMessage.value = ''
   try {
     await auth.login({ username: name, password: password.value })
-    if (isAdminEntry.value && !auth.isAdmin) {
-      await auth.logout()
-      errorMessage.value = '该账号不是管理员，无法进入后台'
-      return
-    }
-    await router.replace(redirectTarget.value || (auth.isAdmin ? '/admin' : '/'))
+    await router.replace(redirectTarget.value || '/')
   } catch (error) {
     // 错误提示不区分「账号不存在」与「密码错误」，避免泄露账号是否注册
     errorMessage.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试'
@@ -64,12 +62,8 @@ async function submit() {
     </RouterLink>
 
     <div class="relative z-10 w-full max-w-[400px] rounded-3xl border border-[#E4DCCB] bg-[#FBF8F1] p-8 shadow-sm">
-      <h1 class="font-display text-center text-[28px] text-[#2C2620]">
-        {{ isAdminEntry ? '后台登录' : '登录纸间行迹' }}
-      </h1>
-      <p class="mt-2 text-center text-sm text-[#7C746A]">
-        {{ isAdminEntry ? '仅管理员账号可进入审核后台' : '登录后可投稿点位、打卡记录' }}
-      </p>
+      <h1 class="font-display text-center text-[28px] text-[#2C2620]">登录纸间行迹</h1>
+      <p class="mt-2 text-center text-sm text-[#7C746A]">登录后可投稿点位、打卡记录</p>
 
       <form class="mt-7 space-y-4" @submit.prevent="submit">
         <label class="block">
@@ -114,7 +108,7 @@ async function submit() {
         </button>
       </form>
 
-      <p v-if="!isAdminEntry" class="mt-5 text-center text-sm text-[#7C746A]">
+      <p class="mt-5 text-center text-sm text-[#7C746A]">
         还没有账号？
         <RouterLink to="/register" class="text-[#8C5E38] no-underline hover:underline">立即注册</RouterLink>
       </p>

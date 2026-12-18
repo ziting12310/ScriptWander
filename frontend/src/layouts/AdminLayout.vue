@@ -35,7 +35,8 @@ function isActive(to: string, exact = false): boolean {
 async function onLogout() {
   await logout()
   showToast('已退出后台', 'success')
-  await router.replace('/admin/login')
+  // 全站统一登录页；登录后由守卫决定能否回到后台
+  await router.replace({ path: '/login', query: { redirect: '/admin' } })
 }
 </script>
 
