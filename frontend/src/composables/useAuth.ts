@@ -1,23 +1,24 @@
-import { computed, ref } from 'vue'
-
-export interface DemoUser {
-  username: string
-  role: 'READER' | 'ADMIN'
-}
-
-/** 演示用会话（模块级单例）：接入 Spring Security + JWT 后替换为真实登录态 */
-const user = ref<DemoUser | null>(null)
+/**
+ * 登录态的组件侧入口：直接读取 Pinia store，保持既有调用方式
+ */
+import { storeToRefs } from 'pinia'
+import { useAuthStore } from '@/stores/auth'
 
 export function useAuth() {
-  const isGuest = computed(() => user.value === null)
+  const store = useAuthStore()
+  const { user, token, restoring, isGuest, isLoggedIn, isAdmin, displayName } = storeToRefs(store)
 
-  function login(u?: Partial<DemoUser>) {
-    user.value = { username: u?.username ?? '书友·demo', role: u?.role ?? 'READER' }
+  return {
+    user,
+    token,
+    restoring,
+    isGuest,
+    isLoggedIn,
+    isAdmin,
+    displayName,
+    login: store.login,
+    register: store.register,
+    logout: store.logout,
+    restore: store.restore,
   }
-
-  function logout() {
-    user.value = null
-  }
-
-  return { user, isGuest, login, logout }
 }

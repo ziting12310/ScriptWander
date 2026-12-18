@@ -1,7 +1,8 @@
 <script setup lang="ts">
-import Home from '@/views/Home.vue'
+import ToastHost from '@/components/common/ToastHost.vue'
 </script>
 
 <template>
-  <Home />
+  <RouterView />
+  <ToastHost />
 </template>

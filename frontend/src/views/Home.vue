@@ -7,11 +7,13 @@
  * 业务链路（投稿 → 审核 → 上线 → 打卡）不变，此处仅做 UI 层接线。
  */
 import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { useRouter } from 'vue-router'
 import { RotateCcw, Search } from 'lucide-vue-next'
 import ChinaMap from '@/components/map/ChinaMap.vue'
 import LocationCard from '@/components/LocationCard.vue'
 import PointDetailDialog from '@/components/PointDetailDialog.vue'
 import FilterDrawer from '@/components/FilterDrawer.vue'
+import MobileTabBar from '@/components/common/MobileTabBar.vue'
 import { useAuth } from '@/composables/useAuth'
 import { fetchWorks } from '@/api/locations'
 import type { LocationPoint, MapFilters, WorkBrief } from '@/types'
@@ -22,7 +24,8 @@ import type { LocationPoint, MapFilters, WorkBrief } from '@/types'
  */
 const BG_TEXTURE_URL = '/assets/bg-rice-paper-texture.webp'
 
-const { user, isGuest, login, logout } = useAuth()
+const router = useRouter()
+const { user, isGuest, logout } = useAuth()
 
 const mapRef = ref<InstanceType<typeof ChinaMap> | null>(null)
 const drawerOpen = ref(false)
@@ -58,22 +61,21 @@ function onReposition(pos: { x: number; y: number } | null) {
   }
 }
 
-function toggleLogin() {
+async function toggleLogin() {
   if (isGuest.value) {
-    login()
-    showToast('已登录（演示账号，后续接入后端鉴权）')
-  } else {
-    logout()
-    showToast('已退出登录')
+    await router.push('/login')
+    return
   }
+  await logout()
+  showToast('已退出登录')
 }
 
 function onSubmitSpot() {
   if (isGuest.value) {
-    showToast('请先登录后再投稿点位')
+    void router.push({ path: '/login', query: { redirect: '/submit' } })
     return
   }
-  showToast('投稿页建设中：必填坐标 + 投稿理由 + 佐证图')
+  void router.push('/submit')
 }
 
 function startRoam() {
@@ -118,20 +120,32 @@ function locateFromDialog(p: LocationPoint) {
 
 /** 详情弹窗内打卡：登录后才进入打卡表单（打卡需上传 ≥1 张图片） */
 function onDialogCheckin() {
+  const id = detailPoint.value?.id
+  if (id == null) return
+  detailOpen.value = false
   if (isGuest.value) {
-    detailOpen.value = false
-    login()
-    showToast('请登录后再打卡，已为你登录演示账号')
+    void router.push({ path: '/login', query: { redirect: `/locations/${id}/checkin` } })
     return
   }
-  showToast('打卡页建设中：需上传至少 1 张现场图片')
+  void router.push(`/locations/${id}/checkin`)
 }
 
-/** 游客在详情弹窗点击「登录后打卡」 */
+/** 游客在详情弹窗点击「登录后打卡」：登录后回跳到该点位打卡页 */
 function onRequireLogin() {
+  const id = detailPoint.value?.id
   detailOpen.value = false
-  login()
-  showToast('已登录演示账号，请重新点击「去打卡」')
+  void router.push({
+    path: '/login',
+    query: { redirect: id == null ? '/' : `/locations/${id}/checkin` },
+  })
+}
+
+/** 浮卡「去打卡」：仅登录用户可见 */
+function onCardCheckin() {
+  const id = selected.value?.point.id
+  if (id == null) return
+  selected.value = null
+  void router.push(`/locations/${id}/checkin`)
 }
 
 function onDialogWork(workId: number) {
@@ -197,27 +211,33 @@ onBeforeUnmount(() => {
       <!-- 顶部导航栏 -->
       <nav class="pointer-events-auto relative flex items-center justify-between px-16 pt-5 pb-3 max-md:px-5 max-md:pt-4">
         <!-- 左：品牌字标 -->
-        <span class="font-display text-[36px] leading-none text-scrollland-ink-dark select-none max-md:text-[28px]">
+        <RouterLink
+          to="/"
+          class="font-display text-[36px] leading-none text-scrollland-ink-dark no-underline select-none max-md:text-[28px]"
+        >
           纸间行迹
-        </span>
+        </RouterLink>
 
         <!-- 中：桌面端导航（移动端隐藏） -->
         <div class="absolute left-1/2 flex -translate-x-1/2 gap-7 max-md:hidden">
-          <button
-            class="cursor-pointer border-none bg-transparent font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase transition-opacity hover:opacity-60"
+          <RouterLink
+            to="/"
+            class="font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
           >
             文学地图
-          </button>
-          <button
-            class="cursor-pointer border-none bg-transparent font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase transition-opacity hover:opacity-60"
+          </RouterLink>
+          <RouterLink
+            to="/works"
+            class="font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
           >
             作品库
-          </button>
-          <button
-            class="cursor-pointer border-none bg-transparent font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase transition-opacity hover:opacity-60"
+          </RouterLink>
+          <RouterLink
+            to="/routes"
+            class="font-sans text-[14px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
           >
-            关于项目
-          </button>
+            路线
+          </RouterLink>
         </div>
 
         <!-- 右：操作区 -->
@@ -297,7 +317,7 @@ onBeforeUnmount(() => {
       :logged="!isGuest"
       @close="selected = null"
       @detail="openDetail"
-      @checkin="showToast('打卡页建设中：打卡需上传至少 1 张现场图片')"
+      @checkin="onCardCheckin"
       @work="onCardWork"
     />
 
@@ -314,9 +334,9 @@ onBeforeUnmount(() => {
       @filter-tag="onDialogFilterTag"
     />
 
-    <!-- 底部信息条 -->
+    <!-- 底部信息条（移动端让位给底部 Tab） -->
     <div
-      class="absolute bottom-4 left-1/2 z-[3] flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/90 px-4 py-2 text-xs text-[#5A625F] shadow-sm backdrop-blur-[8px]"
+      class="absolute bottom-4 left-1/2 z-[3] flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/90 px-4 py-2 text-xs text-[#5A625F] shadow-sm backdrop-blur-[8px] max-md:hidden"
     >
       <span>当前视野 · {{ count }} 枚书签</span>
       <span class="h-3 w-px bg-[#D9D0BE]"></span>
@@ -355,6 +375,9 @@ onBeforeUnmount(() => {
         {{ toast }}
       </div>
     </Transition>
+
+    <!-- 移动端底部 Tab（桌面端隐藏） -->
+    <MobileTabBar />
   </section>
 </template>
 

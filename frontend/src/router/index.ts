@@ -1,0 +1,179 @@
+/**
+ * 路由表：覆盖 ui-ux-design.md 4.1 全部页面（P-01 ~ P-12、A-01 ~ A-07）
+ * 阶段 0 先接通路由与守卫，未实现页面使用占位组件
+ */
+import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
+import Home from '@/views/Home.vue'
+import Login from '@/views/Login.vue'
+import Register from '@/views/Register.vue'
+import NotFound from '@/views/NotFound.vue'
+import { useAuthStore } from '@/stores/auth'
+
+declare module 'vue-router' {
+  interface RouteMeta {
+    /** 浏览器标题 */
+    title?: string
+    /** 计划交付阶段，占位页展示 */
+    phase?: string
+    /** 需登录（书友） */
+    requiresAuth?: boolean
+    /** 需管理员 */
+    requiresAdmin?: boolean
+    /** 后台登录入口 */
+    adminEntry?: boolean
+  }
+}
+
+const Placeholder = () => import('@/views/Placeholder.vue')
+const AdminPlaceholder = () => import('@/views/admin/AdminPlaceholder.vue')
+const AdminLayout = () => import('@/layouts/AdminLayout.vue')
+
+const routes: RouteRecordRaw[] = [
+  // ── 用户端 ──────────────────────────────────────────────
+  { path: '/', name: 'home', component: Home, meta: { title: '文学地图' } },
+  {
+    path: '/locations/:id',
+    name: 'location-detail',
+    component: Placeholder,
+    meta: { title: '点位详情', phase: '阶段 1' },
+  },
+  {
+    path: '/locations/:id/checkin',
+    name: 'checkin',
+    component: Placeholder,
+    meta: { title: '打卡', phase: '阶段 2', requiresAuth: true },
+  },
+  { path: '/works', name: 'works', component: Placeholder, meta: { title: '作品库', phase: '阶段 1' } },
+  {
+    path: '/works/:id',
+    name: 'work-detail',
+    component: Placeholder,
+    meta: { title: '作品详情', phase: '阶段 1' },
+  },
+  {
+    path: '/submit',
+    name: 'submit',
+    component: Placeholder,
+    meta: { title: '投稿点位', phase: '阶段 2', requiresAuth: true },
+  },
+  { path: '/routes', name: 'routes', component: Placeholder, meta: { title: '路线', phase: '阶段 3' } },
+  {
+    path: '/routes/new',
+    name: 'route-new',
+    component: Placeholder,
+    meta: { title: '新建路线', phase: '阶段 3', requiresAuth: true },
+  },
+  {
+    path: '/routes/:id',
+    name: 'route-detail',
+    component: Placeholder,
+    meta: { title: '路线详情', phase: '阶段 3' },
+  },
+  {
+    path: '/routes/:id/edit',
+    name: 'route-edit',
+    component: Placeholder,
+    meta: { title: '编辑路线', phase: '阶段 3', requiresAuth: true },
+  },
+  {
+    path: '/profile',
+    name: 'profile',
+    component: Placeholder,
+    meta: { title: '个人中心', phase: '阶段 2', requiresAuth: true },
+  },
+
+  // ── 认证 ────────────────────────────────────────────────
+  { path: '/login', name: 'login', component: Login, meta: { title: '登录' } },
+  { path: '/register', name: 'register', component: Register, meta: { title: '注册' } },
+  { path: '/admin/login', name: 'admin-login', component: Login, meta: { title: '后台登录', adminEntry: true } },
+
+  // ── 管理后台 ────────────────────────────────────────────
+  {
+    path: '/admin',
+    component: AdminLayout,
+    meta: { requiresAdmin: true },
+    children: [
+      {
+        path: '',
+        name: 'admin-overview',
+        component: AdminPlaceholder,
+        meta: { title: '数据概览', phase: '阶段 4' },
+      },
+      {
+        path: 'works',
+        name: 'admin-works',
+        component: AdminPlaceholder,
+        meta: { title: '作品管理', phase: '阶段 4' },
+      },
+      {
+        path: 'reviews',
+        name: 'admin-reviews',
+        component: AdminPlaceholder,
+        meta: { title: '投稿审核', phase: '阶段 4' },
+      },
+      {
+        path: 'reviews/:id',
+        name: 'admin-review-detail',
+        component: AdminPlaceholder,
+        meta: { title: '审核详情', phase: '阶段 4' },
+      },
+      {
+        path: 'locations',
+        name: 'admin-locations',
+        component: AdminPlaceholder,
+        meta: { title: '点位管理', phase: '阶段 4' },
+      },
+      {
+        path: 'users',
+        name: 'admin-users',
+        component: AdminPlaceholder,
+        meta: { title: '用户管理', phase: '阶段 4' },
+      },
+      {
+        path: 'routes',
+        name: 'admin-routes',
+        component: AdminPlaceholder,
+        meta: { title: '路线管理', phase: '阶段 4' },
+      },
+      {
+        path: 'routes/pending',
+        name: 'admin-routes-pending',
+        component: AdminPlaceholder,
+        meta: { title: '自建路线审核', phase: '阶段 4' },
+      },
+    ],
+  },
+
+  // ── 兜底 ────────────────────────────────────────────────
+  { path: '/:pathMatch(.*)*', name: 'not-found', component: NotFound, meta: { title: '页面不存在' } },
+]
+
+const router = createRouter({
+  history: createWebHistory(import.meta.env.BASE_URL),
+  routes,
+  scrollBehavior: () => ({ top: 0 }),
+})
+
+router.beforeEach((to) => {
+  const auth = useAuthStore()
+
+  // 后台：未登录去后台登录页；已登录但非管理员回前台
+  if (to.meta.requiresAdmin) {
+    if (!auth.isLoggedIn) {
+      return { path: '/admin/login', query: { redirect: to.fullPath } }
+    }
+    if (!auth.isAdmin) {
+      return { path: '/' }
+    }
+  }
+
+  // 书友操作：未登录去登录页并记住回跳地址
+  if (to.meta.requiresAuth && !auth.isLoggedIn) {
+    return { path: '/login', query: { redirect: to.fullPath } }
+  }
+
+  document.title = to.meta.title ? `${to.meta.title} · 纸间行迹` : '纸间行迹 ScriptWander'
+  return true
+})
+
+export default router
