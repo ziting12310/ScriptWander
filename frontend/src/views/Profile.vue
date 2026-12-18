@@ -24,13 +24,15 @@ import Pagination from '@/components/common/Pagination.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { deleteMyCheckin, fetchMyCheckins, fetchProfile, fetchUserStats } from '@/api/profile'
 import { fetchMySubmissions, withdrawSubmission } from '@/api/submissions'
-import { fetchMyRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
+import { fetchMyRoutes, fetchRouteProgress, fetchRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
 import { showToast } from '@/composables/useToast'
 import { formatDate, formatDateTime } from '@/utils/datetime'
 import type { ProfileInfo } from '@/api/profile'
 import type {
   MyCheckin,
   MyRoute,
+  RouteBrief,
+  RouteProgress,
   RouteStatus,
   SubmissionBrief,
   SubmissionStatus,
@@ -38,10 +40,12 @@ import type {
 } from '@/types'
 
 type TabKey = 'submissions' | 'checkins' | 'routes'
+type RouteSub = 'visit' | 'own'
 
 const SUB_PAGE_SIZE = 8
 const CHECKIN_PAGE_SIZE = 8
 const ROUTE_PAGE_SIZE = 6
+const VISIT_PAGE_SIZE = 6
 
 const STATUS_META: Record<SubmissionStatus, { label: string; cls: string }> = {
   0: { label: '待审核', cls: 'bg-[#E0C6A8]/50 text-[#8C5E38]' },
@@ -73,6 +77,11 @@ const TABS: { key: TabKey; label: string; icon: typeof PenLine }[] = [
   { key: 'routes', label: '我的路线', icon: RouteIcon },
 ]
 
+const ROUTE_SUBS: { key: RouteSub; label: string }[] = [
+  { key: 'visit', label: '探访进度' },
+  { key: 'own', label: '我的自建' },
+]
+
 const route = useRoute()
 const router = useRouter()
 
@@ -97,6 +106,14 @@ const myRoutes = ref<MyRoute[]>([])
 const routeTotal = ref(0)
 const routePage = ref(1)
 const routesLoading = ref(false)
+
+/** 我的路线：已发布路线的完成度（RT-04） */
+const routeSub = ref<RouteSub>('visit')
+const visitRoutes = ref<RouteBrief[]>([])
+const visitTotal = ref(0)
+const visitPage = ref(1)
+const visitLoading = ref(false)
+const visitProgress = ref<Record<number, RouteProgress>>({})
 
 const withdrawTarget = ref<SubmissionBrief | null>(null)
 const deleteTarget = ref<MyCheckin | null>(null)
@@ -163,7 +180,10 @@ function switchTab(next: TabKey) {
   void router.replace({ query: { ...route.query, tab: next } })
   if (next === 'submissions' && !submissions.value.length) void loadSubmissions()
   if (next === 'checkins' && !checkins.value.length) void loadCheckins()
-  if (next === 'routes' && !myRoutes.value.length) void loadRoutes()
+  if (next === 'routes' && !visitRoutes.value.length) {
+    void loadVisitRoutes()
+    void loadRoutes()
+  }
 }
 
 async function loadRoutes() {
@@ -184,6 +204,54 @@ async function loadRoutes() {
 function changeRoutePage(page: number) {
   routePage.value = page
   void loadRoutes()
+}
+
+/** 已发布路线 + 本人完成度（x / N 由后端按成员点位打卡聚合） */
+async function loadVisitRoutes() {
+  visitLoading.value = true
+  try {
+    const result = await fetchRoutes({ page: visitPage.value, size: VISIT_PAGE_SIZE })
+    visitRoutes.value = result.list
+    visitTotal.value = result.total
+    void loadVisitProgress(result.list)
+  } catch (error) {
+    visitRoutes.value = []
+    visitTotal.value = 0
+    showToast(error instanceof Error ? error.message : '路线加载失败', 'error')
+  } finally {
+    visitLoading.value = false
+  }
+}
+
+async function loadVisitProgress(items: RouteBrief[]) {
+  if (!items.length) {
+    visitProgress.value = {}
+    return
+  }
+  const results = await Promise.allSettled(items.map((item) => fetchRouteProgress(item.id)))
+  const map: Record<number, RouteProgress> = {}
+  results.forEach((result, index) => {
+    if (result.status === 'fulfilled') map[items[index].id] = result.value
+  })
+  visitProgress.value = map
+}
+
+function changeVisitPage(page: number) {
+  visitPage.value = page
+  void loadVisitRoutes()
+}
+
+function switchRouteSub(next: RouteSub) {
+  routeSub.value = next
+  if (next === 'visit' && !visitRoutes.value.length) void loadVisitRoutes()
+  if (next === 'own' && !myRoutes.value.length) void loadRoutes()
+}
+
+function visitPercent(id: number, fallbackTotal: number): number {
+  const progress = visitProgress.value[id]
+  const total = progress?.total ?? fallbackTotal
+  if (!total) return 0
+  return Math.round(((progress?.completed ?? 0) / total) * 100)
 }
 
 async function confirmSubmitRoute() {
@@ -280,7 +348,7 @@ onMounted(async () => {
   tab.value = normalizeTab(route.query.tab)
   await loadProfile()
   if (tab.value === 'checkins') await loadCheckins()
-  else if (tab.value === 'routes') await loadRoutes()
+  else if (tab.value === 'routes') await Promise.all([loadVisitRoutes(), loadRoutes()])
   else await loadSubmissions()
 })
 </script>
@@ -539,16 +607,140 @@ onMounted(async () => {
 
       <!-- 我的路线 -->
       <section v-else class="mt-4">
-        <div class="mb-3 flex items-center justify-between">
-          <span class="text-[11px] text-[#9AA29C]">共 {{ routeTotal }} 条自建路线</span>
-          <RouterLink
-            to="/routes/new"
-            class="flex items-center gap-1 rounded-full border border-[#D9D0BE] px-3 py-1 text-[12px] text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
+        <!-- 子页签：已发布路线进度 / 我的自建路线 -->
+        <div class="mb-3 flex gap-1 border-b border-[#E4DCCB]">
+          <button
+            v-for="item in ROUTE_SUBS"
+            :key="item.key"
+            class="relative cursor-pointer border-none bg-transparent px-3 py-2 text-[13px] transition-colors"
+            :class="routeSub === item.key ? 'text-[#B0472F]' : 'text-[#7C746A] hover:text-[#2C2620]'"
+            @click="switchRouteSub(item.key)"
           >
-            <Plus class="h-3 w-3" />
-            新建路线
-          </RouterLink>
+            {{ item.label }}
+            <span
+              v-if="routeSub === item.key"
+              class="absolute inset-x-2 -bottom-px h-[2px] rounded-full bg-[#B0472F]"
+            ></span>
+          </button>
         </div>
+
+        <!-- 已发布路线的本人完成度（RT-04） -->
+        <template v-if="routeSub === 'visit'">
+          <div class="mb-3 flex items-center justify-between">
+            <span class="text-[11px] text-[#9AA29C]">共 {{ visitTotal }} 条已发布路线</span>
+            <RouterLink
+              to="/routes"
+              class="text-[12px] text-[#3C4F4E] no-underline transition-opacity hover:opacity-70"
+            >
+              去路线库 →
+            </RouterLink>
+          </div>
+
+          <div
+            v-if="visitLoading"
+            class="flex items-center justify-center gap-2 py-16 text-[13px] text-[#7C746A]"
+          >
+            <Loader2 class="h-4 w-4 animate-spin" />
+            加载中…
+          </div>
+
+          <template v-else-if="visitRoutes.length">
+            <ul class="space-y-3">
+              <li
+                v-for="item in visitRoutes"
+                :key="item.id"
+                class="rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] px-5 py-4"
+              >
+                <div class="flex flex-wrap items-center gap-2">
+                  <span class="text-[15px] font-medium text-[#2C2620]">{{ item.name }}</span>
+                  <span
+                    class="rounded-[2px] px-1.5 py-0.5 text-[11px]"
+                    :class="
+                      item.sourceType === 1
+                        ? 'bg-[#B0472F]/10 text-[#B0472F]'
+                        : 'bg-[#3C4F4E]/10 text-[#3C4F4E]'
+                    "
+                  >
+                    {{ item.sourceType === 1 ? '官方' : '书友自建' }}
+                  </span>
+                  <span class="text-[11px] text-[#9AA29C]">{{ item.stopCount }} 个站点</span>
+                  <span
+                    v-if="
+                      visitProgress[item.id]?.total &&
+                      visitProgress[item.id].completed >= visitProgress[item.id].total
+                    "
+                    class="rounded-[2px] bg-[#4F7A5A]/12 px-1.5 py-0.5 text-[11px] text-[#4F7A5A]"
+                  >
+                    已完成
+                  </span>
+                  <span v-if="item.workTitle" class="ml-auto text-[12px] text-[#7C746A]">
+                    《{{ item.workTitle }}》
+                  </span>
+                </div>
+
+                <div class="mt-2">
+                  <div class="flex items-center justify-between text-[11px] text-[#9AA29C]">
+                    <span>走访进度</span>
+                    <span class="text-[#B0472F]">
+                      已完成 {{ visitProgress[item.id]?.completed ?? 0 }} /
+                      {{ visitProgress[item.id]?.total ?? item.stopCount }}
+                    </span>
+                  </div>
+                  <div class="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[#E8E0CF]">
+                    <div
+                      class="h-full rounded-full bg-[#B0472F] transition-all"
+                      :style="{ width: `${visitPercent(item.id, item.stopCount)}%` }"
+                    ></div>
+                  </div>
+                </div>
+
+                <div class="mt-2 flex justify-end">
+                  <RouterLink
+                    :to="`/routes/${item.id}`"
+                    class="rounded-full border border-[#3C4F4E]/40 px-3 py-1 text-[12px] text-[#3C4F4E] no-underline transition-colors hover:bg-[#3C4F4E] hover:text-[#F8F4EC]"
+                  >
+                    查看路线
+                  </RouterLink>
+                </div>
+              </li>
+            </ul>
+
+            <div class="mt-4">
+              <Pagination
+                :page="visitPage"
+                :size="VISIT_PAGE_SIZE"
+                :total="visitTotal"
+                @update:page="changeVisitPage"
+              />
+            </div>
+          </template>
+
+          <EmptyState
+            v-else
+            title="还没有可探访的路线"
+            description="路线由书中点位串联而成，先去地图上看看有哪些地点吧。"
+          >
+            <RouterLink
+              to="/"
+              class="mt-1 rounded-full bg-[#2C2620] px-5 py-2 text-sm text-[#F8F4EC] no-underline transition-colors hover:bg-[#443C32]"
+            >
+              回到地图
+            </RouterLink>
+          </EmptyState>
+        </template>
+
+        <!-- 我的自建路线 -->
+        <template v-else>
+          <div class="mb-3 flex items-center justify-between">
+            <span class="text-[11px] text-[#9AA29C]">共 {{ routeTotal }} 条自建路线</span>
+            <RouterLink
+              to="/routes/new"
+              class="flex items-center gap-1 rounded-full border border-[#D9D0BE] px-3 py-1 text-[12px] text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
+            >
+              <Plus class="h-3 w-3" />
+              新建路线
+            </RouterLink>
+          </div>
 
         <div v-if="routesLoading" class="flex items-center justify-center gap-2 py-16 text-[13px] text-[#7C746A]">
           <Loader2 class="h-4 w-4 animate-spin" />
@@ -656,6 +848,7 @@ onMounted(async () => {
             新建路线
           </RouterLink>
         </EmptyState>
+        </template>
       </section>
     </template>
 

@@ -7,6 +7,7 @@ import Home from '@/views/Home.vue'
 import Login from '@/views/Login.vue'
 import Register from '@/views/Register.vue'
 import NotFound from '@/views/NotFound.vue'
+import Forbidden from '@/views/Forbidden.vue'
 import { useAuthStore } from '@/stores/auth'
 
 declare module 'vue-router' {
@@ -100,6 +101,7 @@ const routes: RouteRecordRaw[] = [
   // ── 认证 ────────────────────────────────────────────────
   { path: '/login', name: 'login', component: Login, meta: { title: '登录' } },
   { path: '/register', name: 'register', component: Register, meta: { title: '注册' } },
+  { path: '/403', name: 'forbidden', component: Forbidden, meta: { title: '权限不足' } },
   { path: '/admin/login', name: 'admin-login', component: Login, meta: { title: '后台登录', adminEntry: true } },
 
   // ── 管理后台 ────────────────────────────────────────────
@@ -172,13 +174,13 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
 
-  // 后台：未登录去后台登录页；已登录但非管理员回前台
+  // 后台：未登录去后台登录页；已登录但非管理员去 403
   if (to.meta.requiresAdmin) {
     if (!auth.isLoggedIn) {
       return { path: '/admin/login', query: { redirect: to.fullPath } }
     }
     if (!auth.isAdmin) {
-      return { path: '/' }
+      return { path: '/403', query: { from: to.fullPath } }
     }
   }
 

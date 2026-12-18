@@ -15,6 +15,8 @@ const props = defineProps<{
   pos: { x: number; y: number }
   /** 登录用户才显示打卡入口（PRD C-01 / C-04） */
   logged: boolean
+  /** 管理员不参与打卡（PRD 角色矩阵） */
+  admin?: boolean
 }>()
 
 const emit = defineEmits<{
@@ -100,13 +102,14 @@ const works = computed(() => props.detail?.works ?? [])
           查看详情
         </button>
         <button
-          v-if="logged"
+          v-if="logged && !admin"
           class="rounded-full bg-[#B0472F] px-3 py-1.5 text-[12px] text-[#F8F4EC] transition-all hover:bg-[#9A3C27] active:scale-95"
           @click="emit('checkin')"
         >
           去打卡
         </button>
-        <span v-else class="text-[11px] text-[#9AA29C]">登录后可打卡</span>
+        <span v-else-if="!logged" class="text-[11px] text-[#9AA29C]">登录后可打卡</span>
+        <span v-else class="text-[11px] text-[#9AA29C]">管理员不参与打卡</span>
       </div>
     </footer>
   </article>

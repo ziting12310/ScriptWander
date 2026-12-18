@@ -20,7 +20,7 @@ const PAGE_SIZE = 5
 
 const route = useRoute()
 const router = useRouter()
-const { isLoggedIn } = useAuth()
+const { isLoggedIn, isAdmin } = useAuth()
 
 const detail = ref<LocationDetail | null>(null)
 const loading = ref(true)
@@ -282,14 +282,18 @@ watch(id, load)
             </p>
 
             <button
+              v-if="!isAdmin"
               class="mt-4 flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#B0472F] px-4 py-2.5 text-[13px] text-[#F8F4EC] transition-all hover:bg-[#9A3C27] active:scale-95"
               @click="goCheckin"
             >
               <MapPin class="h-3.5 w-3.5" />
               {{ isLoggedIn ? '去打卡' : '登录后打卡' }}
             </button>
-            <p class="mt-2 text-[11px] leading-4 text-[#9AA29C]">
+            <p v-if="!isAdmin" class="mt-2 text-[11px] leading-4 text-[#9AA29C]">
               打卡需上传至少 1 张现场图片，记录将展示在本页。
+            </p>
+            <p v-else class="mt-4 rounded-lg bg-[#EFE9DC] px-3 py-2 text-[11px] leading-4 text-[#7C746A]">
+              管理员账号不参与打卡，可在此查看书友留下的记录。
             </p>
           </div>
         </aside>

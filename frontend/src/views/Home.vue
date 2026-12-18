@@ -8,7 +8,7 @@
  */
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { RotateCcw, Search } from 'lucide-vue-next'
+import { MapPin, RotateCcw, Search } from 'lucide-vue-next'
 import ChinaMap from '@/components/map/ChinaMap.vue'
 import MapSearch from '@/components/map/MapSearch.vue'
 import LocationCard from '@/components/LocationCard.vue'
@@ -29,7 +29,10 @@ const BG_TEXTURE_URL = '/assets/bg-rice-paper-texture.webp'
 
 const route = useRoute()
 const router = useRouter()
-const { isGuest, displayName, logout } = useAuth()
+const { isGuest, isAdmin, displayName, logout } = useAuth()
+
+/** 视野与筛选在单次会话内保持（UI 5.3） */
+const MAP_STATE_KEY = 'scriptwander_map_state'
 
 const mapRef = ref<InstanceType<typeof ChinaMap> | null>(null)
 const drawerOpen = ref(false)
@@ -43,6 +46,10 @@ const selected = ref<{ point: LocationMapPoint; x: number; y: number } | null>(n
 const detail = ref<LocationDetail | null>(null)
 const detailLoading = ref(false)
 const toast = ref('')
+const mapPoints = ref<LocationMapPoint[]>([])
+const tileFailed = ref(false)
+const lastView = ref<{ lat: number; lng: number; zoom: number } | null>(null)
+let workFitDone = false
 let toastTimer: number | undefined
 let detailSeq = 0
 
@@ -98,6 +105,54 @@ function onReposition(pos: { x: number; y: number } | null) {
   if (selected.value) {
     selected.value.x = pos.x
     selected.value.y = pos.y
+  }
+}
+
+/** 记录视野，供刷新后恢复 */
+function onViewChange(view: { lat: number; lng: number; zoom: number }) {
+  lastView.value = view
+  saveMapState()
+}
+
+/** 地图每次返回点位后同步兜底列表；作品入口首次合适范围自动缩放 */
+function onData(points: LocationMapPoint[]) {
+  mapPoints.value = points
+  const workId = Number(route.query.workId)
+  if (!workFitDone && Number.isFinite(workId) && workId > 0 && points.length) {
+    workFitDone = true
+    mapRef.value?.fitPoints(points)
+  }
+}
+
+function saveMapState() {
+  try {
+    sessionStorage.setItem(
+      MAP_STATE_KEY,
+      JSON.stringify({ view: lastView.value, filters: filters.value }),
+    )
+  } catch {
+    /* 隐私模式下不可写，忽略 */
+  }
+}
+
+function readMapState(): { view: { lat: number; lng: number; zoom: number } | null; filters: MapFilters } | null {
+  try {
+    const raw = sessionStorage.getItem(MAP_STATE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw) as {
+      view?: { lat: number; lng: number; zoom: number } | null
+      filters?: MapFilters
+    }
+    const view =
+      parsed.view && Number.isFinite(parsed.view.lat) && Number.isFinite(parsed.view.lng)
+        ? parsed.view
+        : null
+    return {
+      view,
+      filters: { tagIds: parsed.filters?.tagIds ?? [], workId: parsed.filters?.workId },
+    }
+  } catch {
+    return null
   }
 }
 
@@ -163,6 +218,7 @@ function applyQuery() {
   const workId = Number(query.workId)
   if (Number.isFinite(workId) && workId > 0) {
     filters.value = { ...filters.value, workId }
+    workFitDone = false
   }
   const tagId = Number(query.tagId)
   if (Number.isFinite(tagId) && tagId > 0) {
@@ -175,24 +231,45 @@ function applyQuery() {
   }
 }
 
-function onEsc(e: KeyboardEvent) {
-  if (e.key !== 'Escape') return
-  if (searchOpen.value) return // 搜索浮层自行处理 Esc
-  if (selected.value) closeSelected()
-  else drawerOpen.value = false
+function onKeydown(e: KeyboardEvent) {
+  if (e.key === 'Escape') {
+    if (searchOpen.value) return // 搜索浮层自行处理 Esc
+    if (selected.value) closeSelected()
+    else drawerOpen.value = false
+    return
+  }
+  // F 展开 / 收起筛选抽屉（UI 5.4）
+  if (e.key === 'f' || e.key === 'F') {
+    const el = document.activeElement
+    const typing =
+      el instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+    if (typing || searchOpen.value || e.metaKey || e.ctrlKey || e.altKey) return
+    drawerOpen.value = !drawerOpen.value
+  }
 }
 
 watch(() => route.query, applyQuery, { deep: true })
+watch(filters, saveMapState, { deep: true })
 
 onMounted(() => {
-  window.addEventListener('keydown', onEsc)
+  window.addEventListener('keydown', onKeydown)
+  // 先恢复上次视野与筛选，再由 URL 显式条件覆盖
+  const saved = readMapState()
+  if (saved) {
+    filters.value = saved.filters
+    if (saved.view) {
+      lastView.value = saved.view
+      mapRef.value?.setView(saved.view.lat, saved.view.lng, saved.view.zoom)
+    }
+  }
   void loadOptions()
   applyQuery()
 })
 
 onBeforeUnmount(() => {
-  window.removeEventListener('keydown', onEsc)
+  window.removeEventListener('keydown', onKeydown)
   window.clearTimeout(toastTimer)
+  saveMapState()
 })
 </script>
 
@@ -213,6 +290,9 @@ onBeforeUnmount(() => {
       @count-change="count = $event"
       @loading="loading = $event"
       @reposition="onReposition"
+      @view-change="onViewChange"
+      @data="onData"
+      @tile-error="tileFailed = $event"
     />
 
     <!-- ═══════════ 顶部渐变遮罩 z-1：宣纸渐隐，保证导航可读 ═══════════ -->
@@ -307,6 +387,7 @@ onBeforeUnmount(() => {
       :loading-detail="detailLoading"
       :pos="{ x: selected.x, y: selected.y }"
       :logged="!isGuest"
+      :admin="isAdmin"
       @close="closeSelected"
       @detail="openPointDetail"
       @checkin="goCheckin"
@@ -345,6 +426,39 @@ onBeforeUnmount(() => {
         <i class="inline-block h-2.5 w-2.5 rounded-full bg-[#3C4F4E]"></i>
         普通点位
       </span>
+    </div>
+
+    <!-- 底图加载失败的文字兜底（E-01 / EX-06） -->
+    <div
+      v-if="tileFailed"
+      class="absolute left-1/2 top-20 z-[4] w-[min(520px,calc(100vw-32px))] -translate-x-1/2 rounded-2xl border border-[#D9D0BE] bg-[#F8F4EC]/96 px-4 py-3 shadow-[0_6px_20px_rgba(35,43,43,0.12)] backdrop-blur-[8px]"
+    >
+      <div class="flex items-start justify-between gap-3">
+        <div class="min-w-0">
+          <p class="text-[13px] text-[#2C2620]">地图暂时加载不出来，先看看文字里的地点吧</p>
+          <p class="mt-0.5 text-[11px] text-[#9AA29C]">当前视野共 {{ mapPoints.length }} 处书签</p>
+        </div>
+        <button
+          class="shrink-0 cursor-pointer rounded-full border border-[#3C4F4E] px-3 py-1 text-[12px] text-[#3C4F4E] transition-colors hover:bg-[#3C4F4E] hover:text-[#F8F4EC]"
+          @click="mapRef?.retryTiles()"
+        >
+          重新加载
+        </button>
+      </div>
+
+      <ul v-if="mapPoints.length" class="mt-2 max-h-[220px] divide-y divide-dashed divide-[#E8E0CF] overflow-y-auto">
+        <li v-for="point in mapPoints.slice(0, 30)" :key="point.id">
+          <RouterLink
+            :to="`/locations/${point.id}`"
+            class="flex items-center gap-2 py-1.5 text-[12px] text-[#3B342C] no-underline transition-opacity hover:opacity-70"
+          >
+            <MapPin class="h-3 w-3 shrink-0 text-[#B0472F]" />
+            <span class="truncate">{{ point.name }}</span>
+            <span class="ml-auto shrink-0 text-[11px] text-[#9AA29C]">{{ point.checkinCount }} 人打卡</span>
+          </RouterLink>
+        </li>
+      </ul>
+      <p v-else class="mt-2 text-[12px] text-[#7C746A]">当前范围暂无书签，试试缩小地图。</p>
     </div>
 
     <!-- 加载细进度条 -->

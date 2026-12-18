@@ -23,15 +23,51 @@ const emit = defineEmits<{
   (e: 'loading', value: boolean): void
   (e: 'data', points: LocationMapPoint[]): void
   (e: 'reposition', pos: { x: number; y: number } | null): void
+  /** 视野变化（GCJ-02 中心点），供上层持久化后恢复 */
+  (e: 'view-change', view: { lat: number; lng: number; zoom: number }): void
+  /** 底图瓦片加载失败，用于切换到文字兜底列表 */
+  (e: 'tile-error', failed: boolean): void
 }>()
 
 const container = ref<HTMLDivElement | null>(null)
 let map: L.Map | null = null
 let layer: L.LayerGroup | null = null
+let tiles: L.TileLayer | null = null
+let tileErrors = 0
 let debounceTimer: number | undefined
 let controller: AbortController | null = null
 const markerIndex = new Map<number, L.Marker>()
 const HOME = { center: [35, 105] as [number, number], zoom: 4 }
+
+const TILE_URL =
+  'https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}'
+
+/** 创建底图；连续失败 3 次即判定底图不可用，交由上层展示文字兜底 */
+function attachTiles(target: L.Map) {
+  tileErrors = 0
+  tiles = L.tileLayer(TILE_URL, {
+    attribution: '&copy; <a target="_blank" href="https://www.amap.com/">高德地图</a>',
+    subdomains: ['1', '2', '3', '4'],
+    maxZoom: 18,
+  })
+  tiles.on('tileerror', () => {
+    tileErrors += 1
+    if (tileErrors === 3) emit('tile-error', true)
+  })
+  tiles.on('tileload', () => {
+    if (tileErrors >= 3) {
+      tileErrors = 0
+      emit('tile-error', false)
+    }
+  })
+  tiles.addTo(target)
+}
+
+function emitView() {
+  if (!map) return
+  const c = map.getCenter()
+  emit('view-change', { lat: c.lat, lng: c.lng, zoom: map.getZoom() })
+}
 
 /** 折角书签标记：官方点位朱砂色 / 普通点位黛青色 */
 function bookmarkIcon(p: LocationMapPoint, selected: boolean): L.DivIcon {
@@ -139,9 +175,7 @@ async function refresh() {
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
     if (controller !== current) return
-    render([])
-    emit('count-change', 0)
-    emit('data', [])
+    // 失败时保留已有标记，避免地图闪空（E-02）
     showToast('地图书签加载失败，请稍后重试', 'error')
   } finally {
     if (controller === current) emit('loading', false)
@@ -180,27 +214,35 @@ onMounted(() => {
   })
   // 底图：高德灰调瓦片（无 Key、中文标注，贴合宣纸墨色基调）
   // GCJ-02 坐标系 → 书签渲染前经 wgs84ToGcj02 校正
-  // 如需更换底图（CARTO / OSM / AMap JS SDK），仅需修改此处，符合 NFR-E01 可替换约束
-  L.tileLayer('https://webrd0{s}.is.autonavi.com/appmaptile?lang=zh_cn&size=1&scale=1&style=8&x={x}&y={y}&z={z}', {
-    attribution: '&copy; <a target="_blank" href="https://www.amap.com/">高德地图</a>',
-    subdomains: ['1', '2', '3', '4'],
-    maxZoom: 18,
-  }).addTo(map)
+  // 如需更换底图（CARTO / OSM / AMap JS SDK），仅需修改 attachTiles，符合 NFR-E01 可替换约束
+  attachTiles(map)
   layer = L.layerGroup().addTo(map)
   map.on('moveend', () => {
     scheduleRefresh()
     repositionSelected()
+    emitView()
   })
+  map.on('zoomend', emitView)
   map.on('click', () => emit('map-click'))
   void refresh()
+  window.addEventListener('sw-online', onOnline)
 })
 
+function onOnline() {
+  tileErrors = 0
+  tiles?.redraw()
+  emit('tile-error', false)
+  void refresh()
+}
+
 onBeforeUnmount(() => {
+  window.removeEventListener('sw-online', onOnline)
   window.clearTimeout(debounceTimer)
   controller?.abort()
   map?.remove()
   map = null
   layer = null
+  tiles = null
   markerIndex.clear()
 })
 
@@ -225,7 +267,38 @@ function resetView() {
   map?.flyTo(HOME.center, HOME.zoom, { duration: 0.6 })
 }
 
-defineExpose({ flyTo, resetView })
+/** 恢复视野：入参为 GCJ-02 中心点（与 view-change 回传一致，无需再换算） */
+function setView(lat: number, lng: number, zoom: number) {
+  if (!map || !Number.isFinite(lat) || !Number.isFinite(lng)) return
+  const z = Number.isFinite(zoom) ? Math.min(Math.max(zoom, 3), 12) : HOME.zoom
+  map.setView([lat, lng], z, { animate: false })
+}
+
+/** 缩放到覆盖全部点位（作品页「在地图上查看全部点位」） */
+function fitPoints(points: { latitude: number; longitude: number }[]) {
+  if (!map || !points.length) return
+  const latLngs = points.map((p) => wgs84ToGcj02(p.latitude, p.longitude))
+  if (latLngs.length === 1) {
+    map.flyTo(latLngs[0], 9, { duration: 0.6 })
+    return
+  }
+  map.flyToBounds(L.latLngBounds(latLngs), {
+    padding: [60, 60],
+    maxZoom: 9,
+    duration: 0.6,
+  })
+}
+
+/** 底图失败后手动重试 */
+function retryTiles() {
+  if (!map) return
+  tiles?.remove()
+  attachTiles(map)
+  emit('tile-error', false)
+  void refresh()
+}
+
+defineExpose({ flyTo, resetView, setView, fitPoints, retryTiles })
 </script>
 
 <template>
