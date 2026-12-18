@@ -207,7 +207,7 @@ async function submitForReview() {
       await updateRouteDraft(id, buildPayload())
     }
     await submitRouteDraft(id)
-    showToast('已提交审核，可在个人中心查看进度', 'success')
+    showToast('已提交审核，可在我的主页查看进度', 'success')
     await router.push({ path: '/profile', query: { tab: 'routes' } })
   } catch (error) {
     showToast(error instanceof Error ? error.message : '提交失败，请稍后重试', 'error')

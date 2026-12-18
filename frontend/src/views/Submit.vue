@@ -440,7 +440,7 @@ onBeforeUnmount(() => {
 
         <div class="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
           <p class="text-[11px] leading-4 text-[#9AA29C]">
-            提交后进入待审核，可在个人中心查看状态与拒绝理由；内容会自动存为草稿。
+            提交后进入待审核，可在我的主页「投稿」查看状态与拒绝理由；内容会自动存为草稿。
           </p>
           <button
             class="flex shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#B0472F] px-7 py-2.5 text-[13px] text-[#F8F4EC] transition-all hover:bg-[#9A3C27] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"

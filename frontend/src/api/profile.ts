@@ -33,3 +33,15 @@ export function deleteMyCheckin(id: number): Promise<void> {
 export function fetchUserStats(): Promise<UserStats> {
   return http.get<UserStats>('/me/stats')
 }
+
+/** 资料更新入参（后端 ProfileUpdateRequest） */
+export interface ProfileUpdatePayload {
+  username: string
+  email?: string | null
+  avatarUrl?: string | null
+}
+
+/** 更新个人资料（用户名 / 邮箱 / 头像） */
+export function updateProfile(payload: ProfileUpdatePayload): Promise<ProfileInfo> {
+  return http.put<ProfileInfo>('/me', payload)
+}

@@ -35,7 +35,8 @@ const AdminLayout = () => import('@/layouts/AdminLayout.vue')
 const LocationDetail = () => import('@/views/LocationDetail.vue')
 const Checkin = () => import('@/views/Checkin.vue')
 const Submit = () => import('@/views/Submit.vue')
-const Profile = () => import('@/views/Profile.vue')
+const ProfileRedirect = () => import('@/views/ProfileRedirect.vue')
+const Settings = () => import('@/views/Settings.vue')
 const WorkLibrary = () => import('@/views/WorkLibrary.vue')
 const WorkDetail = () => import('@/views/WorkDetail.vue')
 const RouteLibrary = () => import('@/views/RouteLibrary.vue')
@@ -99,8 +100,14 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/profile',
     name: 'profile',
-    component: Profile,
-    meta: { title: '个人中心', requiresAuth: true },
+    component: ProfileRedirect,
+    meta: { title: '我的主页', requiresAuth: true },
+  },
+  {
+    path: '/settings',
+    name: 'settings',
+    component: Settings,
+    meta: { title: '账号设置', requiresAuth: true },
   },
 
   // ── 认证 ────────────────────────────────────────────────

@@ -41,6 +41,8 @@ public class UserPublicService {
 
     private final InteractionService interactionService;
 
+    private final UserMessageService userMessageService;
+
     /**
      * 公开资料卡：不存在或已封禁返回 404
      */
@@ -66,6 +68,7 @@ public class UserPublicService {
                 .eq(Route::getCreatorId, userId)
                 .eq(Route::getSourceType, SOURCE_USER)
                 .eq(Route::getStatus, ROUTE_PUBLISHED)));
+        vo.setMessageCount(userMessageService.countOf(userId));
         return vo;
     }
 

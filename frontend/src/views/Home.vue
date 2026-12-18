@@ -14,6 +14,7 @@ import MapSearch from '@/components/map/MapSearch.vue'
 import LocationCard from '@/components/LocationCard.vue'
 import FilterDrawer from '@/components/FilterDrawer.vue'
 import MobileTabBar from '@/components/common/MobileTabBar.vue'
+import SiteNav from '@/components/common/SiteNav.vue'
 import { useAuth } from '@/composables/useAuth'
 import { fetchLocationDetail, fetchTags } from '@/api/locations'
 import { fetchWorks } from '@/api/works'
@@ -29,7 +30,7 @@ const BG_TEXTURE_URL = '/assets/bg-rice-paper-texture.webp'
 
 const route = useRoute()
 const router = useRouter()
-const { isGuest, isAdmin, displayName, logout } = useAuth()
+const { isGuest, isAdmin } = useAuth()
 
 /** 视野与筛选在单次会话内保持（UI 5.3） */
 const MAP_STATE_KEY = 'scriptwander_map_state'
@@ -154,23 +155,6 @@ function readMapState(): { view: { lat: number; lng: number; zoom: number } | nu
   } catch {
     return null
   }
-}
-
-async function toggleLogin() {
-  if (isGuest.value) {
-    await router.push('/login')
-    return
-  }
-  await logout()
-  showLocalToast('已退出登录')
-}
-
-function onSubmitSpot() {
-  if (isGuest.value) {
-    void router.push({ path: '/login', query: { redirect: '/submit' } })
-    return
-  }
-  void router.push('/submit')
 }
 
 function startRoam() {
@@ -303,69 +287,8 @@ onBeforeUnmount(() => {
 
     <!-- ═══════════ 内容层 z-2（仅导航可交互，地图始终可拖拽） ═══════════ -->
     <div class="pointer-events-none relative z-[2] mx-auto max-w-[1400px]">
-      <nav class="pointer-events-auto relative flex items-center justify-between px-8 pt-4 pb-3 max-md:px-4 max-md:pt-3">
-        <!-- 左：品牌字标 -->
-        <RouterLink
-          to="/"
-          class="font-display text-[28px] leading-none text-scrollland-ink-dark no-underline select-none max-md:text-[24px]"
-        >
-          纸间行迹
-        </RouterLink>
-
-        <!-- 中：桌面端导航（移动端隐藏） -->
-        <div class="absolute left-1/2 flex -translate-x-1/2 gap-7 max-md:hidden">
-          <RouterLink
-            to="/"
-            class="font-sans text-[13px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
-          >
-            文学地图
-          </RouterLink>
-          <RouterLink
-            to="/works"
-            class="font-sans text-[13px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
-          >
-            作品库
-          </RouterLink>
-          <RouterLink
-            to="/routes"
-            class="font-sans text-[13px] font-medium tracking-[0.03em] text-scrollland-ink-text uppercase no-underline transition-opacity hover:opacity-60"
-          >
-            路线
-          </RouterLink>
-        </div>
-
-        <!-- 右：搜索 / 登录 / 投稿 -->
-        <div class="flex items-center gap-3">
-          <button
-            class="flex h-9 w-9 cursor-pointer items-center justify-center rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/80 text-[#3C4F4E] transition-colors hover:border-[#3C4F4E]"
-            aria-label="搜索地点或作品"
-            @click="searchOpen = true"
-          >
-            <Search class="h-4 w-4" />
-          </button>
-          <button
-            class="max-md:hidden cursor-pointer border-none bg-transparent font-sans text-[13px] font-medium text-scrollland-ink-text transition-opacity hover:opacity-60"
-            @click="toggleLogin"
-          >
-            {{ isGuest ? '登录' : `${displayName} · 退出` }}
-          </button>
-          <!-- 管理员不投稿：入口换成后台（前端 → 后台的唯一显式入口） -->
-          <RouterLink
-            v-if="isAdmin"
-            to="/admin"
-            class="rounded-full border border-scrollland-ink-dark px-4 py-2 text-[13px] text-scrollland-ink-dark no-underline transition-all hover:bg-scrollland-ink-dark hover:text-[#f8f4ec]"
-          >
-            管理后台
-          </RouterLink>
-          <button
-            v-else
-            class="rounded-full bg-scrollland-ink-dark px-4 py-2 text-[13px] text-[#f8f4ec] transition-all hover:bg-[#443c32] active:scale-95"
-            @click="onSubmitSpot"
-          >
-            投稿点位
-          </button>
-        </div>
-      </nav>
+      <!-- 与二级页共用同一套导航：品牌 + 朱砂竖线锚 + 书签导航 + 用户菜单 + 主行动 -->
+      <SiteNav variant="overlay" show-search show-cta @search="searchOpen = true" />
 
       <!-- 地图上的轻提示入口（不遮挡地图中心） -->
       <div class="mt-1 flex justify-center max-md:hidden">

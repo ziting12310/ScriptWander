@@ -4,7 +4,7 @@
  * 游客可访问；带 token 时打卡返回 liked、路线返回 favorited。
  */
 import { http } from '@/api/http'
-import type { MyCheckin, PageResult, RouteBrief, UserProfile } from '@/types'
+import type { MyCheckin, PageResult, RouteBrief, UserMessage, UserProfile } from '@/types'
 
 /** 公开资料卡（打卡数 / 收赞数 / 收藏数 / 自建路线数） */
 export function fetchUserProfile(id: number): Promise<UserProfile> {
@@ -32,4 +32,23 @@ export function fetchUserFavorites(
   size = 6,
 ): Promise<PageResult<RouteBrief>> {
   return http.get<PageResult<RouteBrief>>(`/users/${id}/favorites`, { page, size })
+}
+
+/** 主页留言列表（公开，时间倒序） */
+export function fetchUserMessages(
+  id: number,
+  page = 1,
+  size = 10,
+): Promise<PageResult<UserMessage>> {
+  return http.get<PageResult<UserMessage>>(`/users/${id}/messages`, { page, size })
+}
+
+/** 给书友留言（返回新留言 id） */
+export function createUserMessage(id: number, content: string): Promise<number> {
+  return http.post<number>(`/users/${id}/messages`, { content })
+}
+
+/** 删除留言（留言作者本人或留言板主人） */
+export function deleteUserMessage(id: number, messageId: number): Promise<void> {
+  return http.delete<void>(`/users/${id}/messages/${messageId}`)
 }

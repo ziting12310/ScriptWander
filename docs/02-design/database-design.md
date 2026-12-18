@@ -81,6 +81,7 @@ erDiagram
 | 13 | location_tag | 点位-标签关联表 | 可选 | 加分项 |
 | 14 | user_like | 点赞表 | 可选（A 档） | 点赞对象为打卡 |
 | 15 | user_favorite | 路线收藏表 | 可选（A 档） | 收藏对象为已发布路线 |
+| 16 | user_message | 留言表 | 可选（C 档） | 书友主页留言板 |
 
 ---
 
@@ -475,6 +476,32 @@ erDiagram
 
 ---
 
+### 3.15 user_message（留言表，C 档）
+
+> 书友主页的留言板：一条留言 = 一个作者写给一个留言板主人。留言不支持编辑，只支持删除。
+
+| 字段 | 类型 | 允许空 | 默认 | 键/索引 | 说明 |
+|------|------|:------:|------|---------|------|
+| id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
+| target_user_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 被留言的书友（留言板主人） |
+| author_id | BIGINT UNSIGNED | 否 | — | FK, IDX | 留言人 |
+| content | VARCHAR(300) | 否 | — | — | 留言内容（1~300 字） |
+| status | TINYINT | 否 | 1 | — | 1 正常 / 0 隐藏（违规处理用，用户端只查 1） |
+| created_at | DATETIME | 否 | CURRENT_TIMESTAMP | IDX | 留言时间 |
+
+**索引与约束**
+
+| 名称 | 类型 | 字段 | 说明 |
+|------|------|------|------|
+| fk_msg_target | FK | target_user_id → app_user.id | 随留言板主人删除 |
+| fk_msg_author | FK | author_id → app_user.id | 随留言人删除 |
+| idx_msg_target_time | INDEX | (target_user_id, created_at) | 留言板按时间倒序分页 |
+| idx_msg_author | INDEX | author_id | 按作者追溯留言 |
+
+> 业务规则：不能给自己留言（service 层 400）；删除权限只有「留言作者本人」与「留言板主人」，其余 403；`status=0` 为隐藏态，仅后端/管理员使用。
+
+---
+
 ## 四、状态字典
 
 | 字段 | 值 | 含义 | 说明 |
@@ -536,6 +563,7 @@ erDiagram
 | route_stop | 千级以内 | 每路线 3~10 站 |
 | user_like | 十万级以内 | 演示数百 |
 | user_favorite | 万级以内 | 演示数十 |
+| user_message | 万级以内 | 演示数十 |
 
 - 列表页统一分页（默认 10 条/页，最大 50）
 - 地图页一次最多返回 500 个点位摘要，超出按视野范围查询
@@ -551,3 +579,4 @@ erDiagram
 | v1.1 | 2026-12-17 | tag 表增加 `category` 字段，支持题材 / 朝代 / 体裁三类筛选（配合地图优先 UI）。 |
 | v1.2 | 2026-12-17 | 新增 route / route_stop 两张表（MUST），定义"路线 = 点位有序编排层、非打卡对象"；ER 图、表清单、状态字典、关键数据规则、容量估算同步刷新；operation_log.action 增加 ROUTE 动作。 |
 | v1.3 | 2026-12-18 | 新增社交层（A 档，增量脚本 `08_social_tables.sql`）：`user_like` 点赞表、`user_favorite` 路线收藏表，并为 `checkin` / `route` 增加 `like_count` / `favorite_count` 冗余计数；表清单、状态字典、容量估算同步刷新。 |
+| v1.4 | 2026-12-18 | 新增留言表 `user_message`（C 档，增量脚本 `09_user_message.sql`）：一条留言归属「留言板主人 + 留言人」，不支持编辑、删除仅限作者或板主；表清单、容量估算同步刷新。 |

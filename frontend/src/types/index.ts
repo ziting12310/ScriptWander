@@ -172,6 +172,17 @@ export interface UserProfile {
   likeReceived: number
   favoriteCount: number
   routeCount: number
+  /** 主页收到的留言数（C 档） */
+  messageCount?: number
+}
+
+/** 留言列表项（对应 UserMessageVO，C 档） */
+export interface UserMessage {
+  id: number
+  content: string
+  createdAt: string
+  author: CheckinUser | null
+  canDelete: boolean
 }
 
 /** 统一分页响应（对应 PageResult） */

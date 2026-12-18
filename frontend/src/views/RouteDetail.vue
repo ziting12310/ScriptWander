@@ -161,7 +161,7 @@ watch(id, load)
             :favorited="detail.favorited ?? false"
             @change="applyFavorite"
           />
-          <span class="text-[11px] text-[#9AA29C]">收藏后可在个人中心「我的收藏」查看</span>
+          <span class="text-[11px] text-[#9AA29C]">收藏后可在你的主页「收藏」查看</span>
         </div>
 
         <!-- 完成度 -->

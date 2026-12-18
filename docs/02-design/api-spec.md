@@ -307,16 +307,19 @@
 
 ---
 
-## 十三、书友公开主页模块（B 档）
+## 十三、书友公开主页模块（B / C 档）
 
 > **可见性口径**：任何 `status=1` 的正常用户都可被游客查看；不存在或已封禁统一返回 404「该用户不存在或已停用」，不对外提示封禁状态。资料卡不返回邮箱、角色、账号状态。带 token 访问时，打卡返回 `liked`、路线返回 `favorited`，前端可直接点赞 / 收藏。
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
-| `/api/users/{id}` | GET | 游客 | 路径 `id` | `id, username, avatarUrl, createdAt, checkinCount, likeReceived, favoriteCount, routeCount` | 200 / 404 | 公开资料卡；`likeReceived` 为本人打卡 `like_count` 之和 |
+| `/api/users/{id}` | GET | 游客 | 路径 `id` | `id, username, avatarUrl, createdAt, checkinCount, likeReceived, favoriteCount, routeCount, messageCount` | 200 / 404 | 公开资料卡；`likeReceived` 为本人打卡 `like_count` 之和 |
 | `/api/users/{id}/checkins` | GET | 游客 | `page, size` | 打卡列表（`content, checkinTime, images[], locationId, locationName, workTitle, likeCount, liked`） | 200 / 404 | 仅 `status=1` 的公开打卡，时间倒序 |
 | `/api/users/{id}/routes` | GET | 游客 | `page, size` | 路线摘要（含 `favoriteCount, favorited`） | 200 / 404 | 该用户 `status=2` 且 `source_type=2` 的自建路线 |
 | `/api/users/{id}/favorites` | GET | 游客 | `page, size` | 路线摘要（`favorited` 按查看人计算） | 200 / 404 | 与「我的收藏」同一份数据、同一分页口径 |
+| `/api/users/{id}/messages` | GET | 游客 | `page, size` | 留言列表：`id, content, createdAt, author{ id, username, avatarUrl }, canDelete` | 200 / 404 | 主页留言板，时间倒序；`canDelete` 仅登录后可能为 true |
+| `/api/users/{id}/messages` | POST | 登录 | Body `content`（1~300 字） | 新留言 `id` | 200 / 400 / 404 | 给书友留言；**不能给自己留言**（400）；被留言人不存在或已封禁 404 |
+| `/api/users/{id}/messages/{messageId}` | DELETE | 登录 | 路径参数 | — | 204 / 403 / 404 | 仅「留言作者本人」或「留言板主人」可删；其余 403 |
 
 **入口**：点位详情打卡流中的书友昵称、自建路线详情页的「编排者」、个人中心「我的公开主页」按钮。
 
@@ -368,3 +371,4 @@
 | v1.2 | 2026-12-17 | 新增「八、路线模块」（路线浏览 / 详情 / 完成度 / 我的路线 / 自建草稿 / 管理端审核），原八~十二章顺延为九~十三章；`stats/overview` 增加 `routeCount`；需求对照表增加 RT-01~RT-06、AR-10~AR-11 映射。 |
 | v1.3 | 2026-12-18 | 新增「十二、社交互动模块（A 档）」：打卡点赞 / 路线收藏（幂等 set）+ `GET /api/me/favorites`；打卡与路线响应补充 `likeCount`、`liked`、`favoriteCount`、`favorited`；原十二~十三章顺延为十三~十四章。 |
 | v1.4 | 2026-12-18 | 新增「十三、书友公开主页模块（B 档）」：`/api/users/{id}` 及其打卡 / 自建路线 / 收藏子列表；路线详情增加 `creatorId`、`creatorName`；原十三~十四章顺延为十四~十五章。明确「不做好友关系」，社交关系如需扩展只考虑单向关注。 |
+| v1.5 | 2026-12-18 | 主页模块扩展为 B / C 两档：新增留言板 `GET/POST /api/users/{id}/messages`、`DELETE /api/users/{id}/messages/{messageId}`（不能给自己留言；删除仅限留言作者或留言板主人）；资料卡增加 `messageCount`。登录入口统一为 `/login`，`/admin/login` 降级为重定向。 |

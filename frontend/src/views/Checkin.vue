@@ -206,7 +206,7 @@ onMounted(load)
           <div class="flex flex-col gap-2 border-t border-dashed border-[#E8E0CF] pt-4 sm:flex-row sm:items-center sm:justify-between">
             <p class="flex items-center gap-1.5 text-[11px] text-[#9AA29C]">
               <CheckCircle2 class="h-3.5 w-3.5" />
-              打卡成功后会累计到你的个人中心与点位到访数
+              打卡成功后会累计到你的主页与点位到访数
             </p>
             <button
               class="flex cursor-pointer items-center justify-center gap-1.5 rounded-full bg-[#B0472F] px-7 py-2.5 text-[13px] text-[#F8F4EC] transition-all hover:bg-[#9A3C27] active:scale-95 disabled:cursor-not-allowed disabled:opacity-50"

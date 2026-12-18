@@ -30,4 +30,7 @@ public class UserProfileVO {
 
     /** 已发布的自建路线数 */
     private Long routeCount;
+
+    /** 主页收到的留言数（C 档） */
+    private Long messageCount;
 }
