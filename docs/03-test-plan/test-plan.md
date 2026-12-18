@@ -14,15 +14,21 @@
 ## 2. 环境与准备
 
 ```bash
-# 1. 建库建表（可重复执行）
-mysql -uroot -p < db/01-schema.sql
-# 2. 导入演示数据（作品/点位/标签/打卡/路线）
-mysql -uroot -p < db/02-seed.sql
-# 3. 打包并启动
+# 1. 建库
+mysql -uroot -p < db/01_create_database.sql
+# 2. 建表（仅字段与主键）
+mysql -uroot -p < db/02_create_tables.sql
+# 3. 索引、外键与 CHECK 约束（只执行一次）
+mysql -uroot -p < db/03_indexes.sql
+# 4. 标签字典
+mysql -uroot -p < db/04_init_data.sql
+# 5. 演示数据（可选，仅开发环境；含演示账号）
+mysql -uroot -p < db/05_demo_data.sql
+# 6. 打包并启动
 cd backend && mvn clean package && java -jar target/scriptwander-backend-1.0.0.jar
 ```
 
-演示账号：`admin / 123456`（ADMIN，启动时自动创建）、`lin001 / 123456`（READER，seed 前需注册或由注册接口创建）。
+演示账号：`admin / 123456`（ADMIN）、`lin001 / 123456`（READER）。导入 05_demo_data.sql 时若账号不存在会自动创建，否则沿用已有账号；不导入演示数据时，admin 由后端启动时的 AdminInitializer 自动创建。
 
 ## 3. 接口回归结果（33 项，全部通过）
 
