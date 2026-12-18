@@ -1,5 +1,5 @@
 /**
- * 坐标转换工具：WGS84 → GCJ-02（火星坐标）
+ * 坐标转换工具：WGS84 ⇄ GCJ-02（火星坐标）
  *
  * 高德瓦片使用 GCJ-02 坐标系，而点位数据（PRD / api-spec）使用 WGS84 经纬度，
  * 直接叠加会产生数百米偏移。接入地图 SDK 时统一在渲染前转换。
@@ -41,4 +41,22 @@ export function wgs84ToGcj02(lat: number, lng: number): [number, number] {
   dLat = (dLat * 180.0) / (((A * (1 - EE)) / (magic * sqrtMagic)) * PI)
   dLng = (dLng * 180.0) / ((A / sqrtMagic) * Math.cos(radLat) * PI)
   return [lat + dLat, lng + dLng]
+}
+
+/**
+ * GCJ-02 → WGS84，返回 [lat, lng]
+ *
+ * 反向变换没有解析解，用正向公式迭代逼近（3 次已可到厘米级）。
+ * 投稿页在地图上点选得到的是 GCJ-02 坐标，需转回 WGS84 再入库。
+ */
+export function gcj02ToWgs84(lat: number, lng: number): [number, number] {
+  if (outOfChina(lat, lng)) return [lat, lng]
+  let wLat = lat
+  let wLng = lng
+  for (let i = 0; i < 3; i += 1) {
+    const [fLat, fLng] = wgs84ToGcj02(wLat, wLng)
+    wLat += lat - fLat
+    wLng += lng - fLng
+  }
+  return [wLat, wLng]
 }

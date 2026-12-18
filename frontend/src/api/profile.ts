@@ -1,0 +1,35 @@
+/**
+ * 个人中心接口（docs/02-design/api-spec.md 二、七）
+ */
+import { http } from '@/api/http'
+import type { MyCheckin, PageResult, UserStats } from '@/types'
+
+export interface ProfileInfo {
+  id: number
+  username: string
+  email: string | null
+  avatarUrl: string | null
+  role: 'READER' | 'ADMIN'
+  /** 注册时间（yyyy-MM-dd HH:mm:ss），后端未返回时按缺失处理 */
+  createdAt?: string | null
+}
+
+/** 个人中心基本信息 */
+export function fetchProfile(): Promise<ProfileInfo> {
+  return http.get<ProfileInfo>('/me')
+}
+
+/** 我的打卡（时间倒序，含点位名称与作品名） */
+export function fetchMyCheckins(page = 1, size = 10): Promise<PageResult<MyCheckin>> {
+  return http.get<PageResult<MyCheckin>>('/me/checkins', { page, size })
+}
+
+/** 删除我的打卡记录 */
+export function deleteMyCheckin(id: number): Promise<void> {
+  return http.delete(`/me/checkins/${id}`)
+}
+
+/** 个人活跃度统计 */
+export function fetchUserStats(): Promise<UserStats> {
+  return http.get<UserStats>('/me/stats')
+}

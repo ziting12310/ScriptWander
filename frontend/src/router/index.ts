@@ -28,6 +28,9 @@ const Placeholder = () => import('@/views/Placeholder.vue')
 const AdminPlaceholder = () => import('@/views/admin/AdminPlaceholder.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
 const LocationDetail = () => import('@/views/LocationDetail.vue')
+const Checkin = () => import('@/views/Checkin.vue')
+const Submit = () => import('@/views/Submit.vue')
+const Profile = () => import('@/views/Profile.vue')
 const WorkLibrary = () => import('@/views/WorkLibrary.vue')
 const WorkDetail = () => import('@/views/WorkDetail.vue')
 
@@ -43,8 +46,8 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/locations/:id/checkin',
     name: 'checkin',
-    component: Placeholder,
-    meta: { title: '打卡', phase: '阶段 2', requiresAuth: true },
+    component: Checkin,
+    meta: { title: '打卡', requiresAuth: true },
   },
   { path: '/works', name: 'works', component: WorkLibrary, meta: { title: '作品库' } },
   {
@@ -56,8 +59,8 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/submit',
     name: 'submit',
-    component: Placeholder,
-    meta: { title: '投稿点位', phase: '阶段 2', requiresAuth: true },
+    component: Submit,
+    meta: { title: '投稿点位', requiresAuth: true },
   },
   { path: '/routes', name: 'routes', component: Placeholder, meta: { title: '路线', phase: '阶段 3' } },
   {
@@ -81,8 +84,8 @@ const routes: RouteRecordRaw[] = [
   {
     path: '/profile',
     name: 'profile',
-    component: Placeholder,
-    meta: { title: '个人中心', phase: '阶段 2', requiresAuth: true },
+    component: Profile,
+    meta: { title: '个人中心', requiresAuth: true },
   },
 
   // ── 认证 ────────────────────────────────────────────────

@@ -3,6 +3,8 @@ package com.scriptwander.vo;
 import com.scriptwander.entity.AppUser;
 import lombok.Data;
 
+import java.time.LocalDateTime;
+
 /**
  * 用户信息（对外输出，不含密码）
  */
@@ -19,6 +21,8 @@ public class UserVO {
 
     private String role;
 
+    private LocalDateTime createdAt;
+
     public static UserVO from(AppUser user) {
         UserVO vo = new UserVO();
         vo.id = user.getId();
@@ -26,6 +30,7 @@ public class UserVO {
         vo.email = user.getEmail();
         vo.avatarUrl = user.getAvatarUrl();
         vo.role = user.getRole();
+        vo.createdAt = user.getCreatedAt();
         return vo;
     }
 }

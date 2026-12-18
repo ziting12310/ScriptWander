@@ -4,6 +4,8 @@
 import { http } from '@/api/http'
 import type {
   Checkin,
+  CheckinCreated,
+  CheckinEligibility,
   LocationBrief,
   LocationDetail,
   LocationMapPoint,
@@ -48,6 +50,21 @@ export function fetchLocationCheckins(
   size = 5,
 ): Promise<PageResult<Checkin>> {
   return http.get<PageResult<Checkin>>(`/locations/${id}/checkins`, { page, size })
+}
+
+export interface CheckinPayload {
+  content?: string
+  images: string[]
+}
+
+/** 提交打卡（图片 1~5 张，管理员不可打卡） */
+export function createCheckin(id: number, payload: CheckinPayload): Promise<CheckinCreated> {
+  return http.post<CheckinCreated>(`/locations/${id}/checkins`, payload)
+}
+
+/** 打卡前置校验：点位是否上线、是否在 100 米围栏内 */
+export function fetchCheckinEligibility(id: number): Promise<CheckinEligibility> {
+  return http.get<CheckinEligibility>(`/locations/${id}/checkin-eligibility`)
 }
 
 /** 点位列表（搜索浮层用） */

@@ -57,6 +57,21 @@ export interface Checkin {
   user: CheckinUser | null
 }
 
+/** 打卡提交结果（对应 CheckinCreatedVO） */
+export interface CheckinCreated {
+  id: number
+  locationId: number
+  checkinTime: string
+  images: string[]
+}
+
+/** 打卡前置校验（对应 CheckinEligibilityVO） */
+export interface CheckinEligibility {
+  eligible: boolean
+  reason: string | null
+  distance: number | null
+}
+
 /** 点位详情（对应 LocationDetailVO） */
 export interface LocationDetail extends LocationBrief {
   reason: string
@@ -79,6 +94,64 @@ export interface WorkSummary {
 /** 作品详情（对应 WorkDetailVO） */
 export interface WorkDetail extends WorkSummary {
   locations: LocationBrief[]
+}
+
+/** 投稿状态：0 待审核 / 1 已通过 / 2 已拒绝 / 3 已撤回 */
+export type SubmissionStatus = 0 | 1 | 2 | 3
+
+/** 疑似重复点位（对应 SimilarVO，distance 单位米） */
+export interface SimilarPoint {
+  id: number
+  name: string
+  distance: number
+}
+
+/** 我的投稿列表项（对应 SubmissionBriefVO） */
+export interface SubmissionBrief {
+  id: number
+  name: string
+  workTitle: string | null
+  status: SubmissionStatus
+  reviewComment: string | null
+  createdAt: string
+}
+
+/** 投稿详情（对应 SubmissionDetailVO） */
+export interface SubmissionDetail extends SubmissionBrief {
+  workId: number
+  latitude: number
+  longitude: number
+  reason: string
+  description: string | null
+  images: string[]
+  reviewerName: string | null
+  reviewedAt: string | null
+}
+
+/** 投稿创建结果（对应 SubmissionCreatedVO） */
+export interface SubmissionCreated {
+  id: number
+  status: SubmissionStatus
+  createdAt: string
+}
+
+/** 我的打卡列表项（对应 MyCheckinVO） */
+export interface MyCheckin {
+  id: number
+  content: string | null
+  checkinTime: string
+  images: string[]
+  locationId: number
+  locationName: string | null
+  workTitle: string | null
+}
+
+/** 个人活跃度统计（对应 UserStatsVO） */
+export interface UserStats {
+  submissionTotal: number
+  submissionApproved: number
+  checkinTotal: number
+  workCount: number
 }
 
 /** 统一分页响应（对应 PageResult） */
