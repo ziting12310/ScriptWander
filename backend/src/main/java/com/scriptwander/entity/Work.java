@@ -25,6 +25,11 @@ public class Work {
 
     private String summary;
 
+    /**
+     * 体裁：小说 / 散文 / 诗歌
+     */
+    private String genre;
+
     private Integer status;
 
     private Long createdBy;

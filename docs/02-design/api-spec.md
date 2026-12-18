@@ -92,8 +92,8 @@
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
-| `/api/works` | GET | 游客 | `keyword` 可选、`sort` 可选（latest/hot）、`page`、`size` | 作品列表：`id, title, author, coverUrl, summary, locationCount` | 200 | 作品列表，仅返回上线作品 |
-| `/api/works/{id}` | GET | 游客 | 路径 `id` | `id, title, author, coverUrl, summary, locations[]` | 200 / 404 | 作品详情，含上线点位摘要 |
+| `/api/works` | GET | 游客 | `keyword` 可选、`genre` 可选（小说/散文/诗歌，v1.6 新增）、`sort` 可选（latest/hot）、`page`、`size` | 作品列表：`id, title, author, coverUrl, summary, genre, locationCount` | 200 | 作品列表，仅返回上线作品 |
+| `/api/works/{id}` | GET | 游客 | 路径 `id` | `id, title, author, coverUrl, summary, genre, locations[]` | 200 / 404 | 作品详情，含上线点位摘要 |
 | `/api/works/hot` | GET | 游客 | `limit` 默认 6 | 作品列表 | 200 | 首页热门作品（按点位打卡总量） |
 
 ### 3.2 管理端
@@ -372,3 +372,4 @@
 | v1.3 | 2026-12-18 | 新增「十二、社交互动模块（A 档）」：打卡点赞 / 路线收藏（幂等 set）+ `GET /api/me/favorites`；打卡与路线响应补充 `likeCount`、`liked`、`favoriteCount`、`favorited`；原十二~十三章顺延为十三~十四章。 |
 | v1.4 | 2026-12-18 | 新增「十三、书友公开主页模块（B 档）」：`/api/users/{id}` 及其打卡 / 自建路线 / 收藏子列表；路线详情增加 `creatorId`、`creatorName`；原十三~十四章顺延为十四~十五章。明确「不做好友关系」，社交关系如需扩展只考虑单向关注。 |
 | v1.5 | 2026-12-18 | 主页模块扩展为 B / C 两档：新增留言板 `GET/POST /api/users/{id}/messages`、`DELETE /api/users/{id}/messages/{messageId}`（不能给自己留言；删除仅限留言作者或留言板主人）；资料卡增加 `messageCount`。登录入口统一为 `/login`，`/admin/login` 降级为重定向。 |
+| v1.6 | 2026-12-18 | `GET /api/works` 增加 `genre` 体裁筛选；作品列表 / 详情返回体补 `genre`（小说 / 散文 / 诗歌），管理端新增、编辑作品入参同步支持 `genre`，留空默认小说。 |

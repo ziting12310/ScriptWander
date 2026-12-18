@@ -24,6 +24,7 @@ public class AdminWorkVO extends WorkVO {
         vo.setAuthor(work.getAuthor());
         vo.setCoverUrl(work.getCoverUrl());
         vo.setSummary(work.getSummary());
+        vo.setGenre(work.getGenre());
         vo.setLocationCount(locationCount);
         vo.setStatus(work.getStatus());
         vo.setCreatedAt(work.getCreatedAt());

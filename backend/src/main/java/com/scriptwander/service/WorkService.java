@@ -61,6 +61,9 @@ public class WorkService {
             String keyword = query.getKeyword().trim();
             wrapper.and(w -> w.like(Work::getTitle, keyword).or().like(Work::getAuthor, keyword));
         }
+        if (StringUtils.hasText(query.getGenre())) {
+            wrapper.eq(Work::getGenre, query.getGenre().trim());
+        }
         if (SORT_HOT.equalsIgnoreCase(query.getSort())) {
             return pageHotWorks(wrapper, query);
         }
@@ -81,6 +84,7 @@ public class WorkService {
         vo.setAuthor(work.getAuthor());
         vo.setCoverUrl(work.getCoverUrl());
         vo.setSummary(work.getSummary());
+        vo.setGenre(work.getGenre());
         vo.setLocationCount((long) locations.size());
         vo.setLocations(locations.stream().map(LocationBriefVO::of).toList());
         return vo;
@@ -127,6 +131,7 @@ public class WorkService {
         work.setAuthor(request.getAuthor().trim());
         work.setCoverUrl(request.getCoverUrl());
         work.setSummary(request.getSummary());
+        work.setGenre(StringUtils.hasText(request.getGenre()) ? request.getGenre().trim() : "小说");
         work.setStatus(STATUS_ONLINE);
         work.setCreatedBy(operatorId);
         work.setCreatedAt(now);
@@ -141,6 +146,9 @@ public class WorkService {
         work.setAuthor(request.getAuthor().trim());
         work.setCoverUrl(request.getCoverUrl());
         work.setSummary(request.getSummary());
+        if (StringUtils.hasText(request.getGenre())) {
+            work.setGenre(request.getGenre().trim());
+        }
         work.setUpdatedAt(LocalDateTime.now());
         workMapper.updateById(work);
     }

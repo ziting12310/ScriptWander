@@ -92,6 +92,8 @@ export interface WorkSummary {
   author: string
   coverUrl: string | null
   summary: string | null
+  /** 体裁：小说 / 散文 / 诗歌 */
+  genre: string
   locationCount: number
 }
 

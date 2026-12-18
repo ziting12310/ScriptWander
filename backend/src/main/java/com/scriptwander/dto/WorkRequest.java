@@ -23,4 +23,10 @@ public class WorkRequest {
 
     @Size(max = 2000, message = "简介不能超过 2000 字")
     private String summary;
+
+    /**
+     * 体裁：小说 / 散文 / 诗歌，留空默认小说
+     */
+    @Size(max = 16, message = "体裁不能超过 16 字")
+    private String genre;
 }

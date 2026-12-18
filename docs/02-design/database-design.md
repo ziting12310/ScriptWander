@@ -122,6 +122,7 @@ erDiagram
 | author | VARCHAR(64) | 否 | — | IDX | 原作者 |
 | cover_url | VARCHAR(255) | 是 | NULL | — | 封面图地址 |
 | summary | TEXT | 是 | NULL | — | 作品简介 |
+| genre | VARCHAR(16) | 否 | '小说' | — | 体裁：小说 / 散文 / 诗歌，书库按此筛选（v1.5 新增） |
 | status | TINYINT | 否 | 1 | IDX | 1 上线 / 0 下架 |
 | created_by | BIGINT UNSIGNED | 否 | — | FK | 创建管理员 |
 | created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
@@ -414,7 +415,7 @@ erDiagram
 |------|------|:------:|------|---------|------|
 | id | BIGINT UNSIGNED | 否 | 自增 | PK | 主键 |
 | name | VARCHAR(32) | 否 | — | UK | 标签名，如"茶馆""码头" |
-| category | VARCHAR(16) | 否 | 'theme' | IDX | 标签分类：theme 题材 / dynasty 朝代 / genre 体裁 |
+| category | VARCHAR(16) | 否 | 'theme' | IDX | 标签分类：theme 题材 / scene 场景 / genre 体裁 / dynasty 年代。四类固定枚举，前端筛选抽屉按此分组，新增标签只需插数据 |
 | created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
 
 **location_tag**
@@ -580,3 +581,4 @@ erDiagram
 | v1.2 | 2026-12-17 | 新增 route / route_stop 两张表（MUST），定义"路线 = 点位有序编排层、非打卡对象"；ER 图、表清单、状态字典、关键数据规则、容量估算同步刷新；operation_log.action 增加 ROUTE 动作。 |
 | v1.3 | 2026-12-18 | 新增社交层（A 档，增量脚本 `08_social_tables.sql`）：`user_like` 点赞表、`user_favorite` 路线收藏表，并为 `checkin` / `route` 增加 `like_count` / `favorite_count` 冗余计数；表清单、状态字典、容量估算同步刷新。 |
 | v1.4 | 2026-12-18 | 新增留言表 `user_message`（C 档，增量脚本 `09_user_message.sql`）：一条留言归属「留言板主人 + 留言人」，不支持编辑、删除仅限作者或板主；表清单、容量估算同步刷新。 |
+| v1.5 | 2026-12-18 | 增量脚本 `10_tag_taxonomy_and_real_data.sql`：tag.category 口径改为四类：theme 题材 / scene 场景 / genre 体裁 / dynasty 年代（书店由 genre 纠正为 scene），标签由 3 条扩到 19 条；`work` 增 `genre` 字段支持书库按体裁筛选；同时修正 2 条早期导入丢字的脏数据（location#5 → 洪安古镇老街、work#3 → 湘行散记），补 4 部真实作品与 5 个真实点位。 |

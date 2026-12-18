@@ -104,6 +104,12 @@ watch(id, load)
         <div class="min-w-0 flex-1">
           <h1 class="font-display text-[28px] leading-tight text-[#2C2620]">《{{ work.title }}》</h1>
           <p class="mt-1 text-sm text-[#7C746A]">{{ work.author }}</p>
+          <span
+            v-if="work.genre"
+            class="mt-2 inline-block rounded-full border border-[#D9D0BE] bg-[#F8F4EC] px-2.5 py-0.5 text-[12px] text-[#8C5E38]"
+          >
+            {{ work.genre }}
+          </span>
 
           <p v-if="work.summary" class="mt-3 text-[14px] leading-[26px] text-[#3B342C]" :class="summaryExpanded ? '' : 'line-clamp-2'">
             {{ work.summary }}

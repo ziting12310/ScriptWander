@@ -10,8 +10,9 @@ import type { MapFilters, TagItem, WorkBrief } from '@/types'
 
 const GROUP_LABELS: Record<string, string> = {
   theme: '题材',
-  dynasty: '朝代',
+  scene: '场景',
   genre: '体裁',
+  dynasty: '年代',
 }
 
 const props = defineProps<{
@@ -32,7 +33,7 @@ const activeCount = computed(
 )
 
 const groups = computed(() => {
-  const order = ['theme', 'dynasty', 'genre']
+  const order = ['theme', 'scene', 'genre', 'dynasty']
   const list = order
     .map((category) => ({
       category,

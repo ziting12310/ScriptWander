@@ -19,6 +19,8 @@ const router = useRouter()
 
 const keyword = ref('')
 const sort = ref<'latest' | 'hot'>('hot')
+/** 体裁筛选：'' 全部 / 小说 / 散文（当前书库只有这两类） */
+const genre = ref('')
 const page = ref(1)
 const total = ref(0)
 const works = ref<WorkSummary[]>([])
@@ -31,6 +33,7 @@ async function load() {
   try {
     const result = await fetchWorks({
       keyword: keyword.value.trim() || undefined,
+      genre: genre.value || undefined,
       sort: sort.value,
       page: page.value,
       size: PAGE_SIZE,
@@ -54,6 +57,11 @@ watch(keyword, () => {
 })
 
 watch(sort, () => {
+  page.value = 1
+  void load()
+})
+
+watch(genre, () => {
   page.value = 1
   void load()
 })
@@ -102,6 +110,23 @@ onBeforeUnmount(() => window.clearTimeout(debounceTimer))
       </div>
     </div>
 
+    <div class="mb-5 flex flex-wrap items-center gap-2">
+      <span class="mr-1 text-[12px] text-[#9AA29C]">体裁</span>
+      <button
+        v-for="item in [{ value: '', label: '全部' }, { value: '小说', label: '小说' }, { value: '散文', label: '散文' }] as const"
+        :key="item.value"
+        class="cursor-pointer rounded-full border px-3.5 py-1 text-[13px] transition-colors"
+        :class="
+          genre === item.value
+            ? 'border-[#8C5E38] bg-[#8C5E38]/10 text-[#8C5E38]'
+            : 'border-[#D9D0BE] bg-transparent text-[#5A625F] hover:border-[#8C5E38]'
+        "
+        @click="genre = item.value"
+      >
+        {{ item.label }}
+      </button>
+    </div>
+
     <div v-if="loading" class="flex items-center justify-center gap-2 py-20 text-sm text-[#7C746A]">
       <Loader2 class="h-4 w-4 animate-spin" />
       正在整理书架…
@@ -121,7 +146,7 @@ onBeforeUnmount(() => window.clearTimeout(debounceTimer))
           <div class="px-3 py-2.5">
             <p class="font-display truncate text-[15px] text-[#2C2620]">《{{ work.title }}》</p>
             <p class="mt-0.5 truncate text-[12px] text-[#7C746A]">{{ work.author }}</p>
-            <p class="mt-1 text-[11px] text-[#9AA29C]">{{ work.locationCount }} 个点位</p>
+            <p class="mt-1 text-[11px] text-[#9AA29C]">{{ work.locationCount }} 个点位 · {{ work.genre }}</p>
           </div>
         </button>
       </div>
