@@ -16,6 +16,11 @@ public class LocationBriefVO {
 
     private String name;
 
+    /**
+     * 所在城市 / 地区
+     */
+    private String city;
+
     private BigDecimal latitude;
 
     private BigDecimal longitude;
@@ -30,6 +35,7 @@ public class LocationBriefVO {
         LocationBriefVO vo = new LocationBriefVO();
         vo.id = location.getId();
         vo.name = location.getName();
+        vo.city = location.getCity();
         vo.latitude = location.getLatitude();
         vo.longitude = location.getLongitude();
         vo.coverUrl = location.getCoverUrl();

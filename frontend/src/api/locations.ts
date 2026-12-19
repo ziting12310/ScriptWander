@@ -33,9 +33,15 @@ export function fetchLocationsMap(
       bbox: `${box.minLng},${box.minLat},${box.maxLng},${box.maxLat}`,
       tags: filters.tagIds.length ? filters.tagIds : undefined,
       workId: filters.workId,
+      city: filters.city,
     },
     signal,
   )
+}
+
+/** 城市维度选项（按上线点位数倒序） */
+export function fetchLocationCities(): Promise<string[]> {
+  return http.get<string[]>('/locations/cities')
 }
 
 /** 点位详情（含近期打卡；下架点位返回 404） */

@@ -25,6 +25,8 @@ export interface LocationMapPoint {
 export interface LocationBrief {
   id: number
   name: string
+  /** 所在城市 / 地区 */
+  city?: string | null
   latitude: number
   longitude: number
   coverUrl: string | null
@@ -269,6 +271,8 @@ export interface RouteCreated {
 export interface MapFilters {
   tagIds: number[]
   workId?: number
+  /** 城市 / 地区维度（单选） */
+  city?: string
 }
 
 /* ── 管理后台（A-01 ~ A-07） ───────────────────────────── */

@@ -160,6 +160,12 @@ watch(id, load)
             书友投稿
           </span>
           <span class="rounded-[2px] bg-[#3C4F4E]/10 px-1.5 py-0.5 text-[11px] text-[#3C4F4E]">已上线</span>
+          <span
+            v-if="detail.city"
+            class="rounded-[2px] bg-[#8C5E38]/10 px-1.5 py-0.5 text-[11px] text-[#8C5E38]"
+          >
+            {{ detail.city }}
+          </span>
         </div>
 
         <div v-if="tags.length" class="mt-3 flex flex-wrap items-center gap-1.5">

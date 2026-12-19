@@ -20,6 +20,8 @@ const props = defineProps<{
   filters: MapFilters
   tags: TagItem[]
   works: WorkBrief[]
+  /** 城市维度选项（后端按上线点位数倒序返回） */
+  cities: string[]
   count: number
 }>()
 
@@ -29,7 +31,10 @@ const emit = defineEmits<{
 }>()
 
 const activeCount = computed(
-  () => props.filters.tagIds.length + (props.filters.workId != null ? 1 : 0),
+  () =>
+    props.filters.tagIds.length +
+    (props.filters.workId != null ? 1 : 0) +
+    (props.filters.city ? 1 : 0),
 )
 
 const groups = computed(() => {
@@ -56,8 +61,12 @@ function toggleTag(id: number) {
   patch({ tagIds: next })
 }
 
+function toggleCity(city: string) {
+  patch({ city: props.filters.city === city ? undefined : city })
+}
+
 function clearAll() {
-  emit('update:filters', { tagIds: [], workId: undefined })
+  emit('update:filters', { tagIds: [], workId: undefined, city: undefined })
 }
 </script>
 
@@ -96,6 +105,26 @@ function clearAll() {
       </header>
 
       <div class="flex-1 overflow-y-auto px-4 pb-3 pt-3">
+        <template v-if="cities.length">
+          <p class="section-label">城市</p>
+          <div class="mt-1.5 flex flex-wrap gap-1.5">
+            <button
+              :class="filters.city ? 'chip-btn' : 'chip-btn chip-on'"
+              @click="patch({ city: undefined })"
+            >
+              不限
+            </button>
+            <button
+              v-for="city in cities"
+              :key="city"
+              :class="filters.city === city ? 'chip-btn chip-on' : 'chip-btn'"
+              @click="toggleCity(city)"
+            >
+              {{ city }}
+            </button>
+          </div>
+        </template>
+
         <template v-for="group in groups" :key="group.category">
           <p class="section-label">{{ group.label }}</p>
           <div class="mt-1.5 flex flex-wrap gap-1.5">

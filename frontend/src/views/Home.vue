@@ -16,7 +16,7 @@ import FilterDrawer from '@/components/FilterDrawer.vue'
 import MobileTabBar from '@/components/common/MobileTabBar.vue'
 import SiteNav from '@/components/common/SiteNav.vue'
 import { useAuth } from '@/composables/useAuth'
-import { fetchLocationDetail, fetchTags } from '@/api/locations'
+import { fetchLocationCities, fetchLocationDetail, fetchTags } from '@/api/locations'
 import { fetchWorks } from '@/api/works'
 import type { LocationBrief, LocationDetail, LocationMapPoint, MapFilters, TagItem, WorkBrief } from '@/types'
 
@@ -42,6 +42,7 @@ const loading = ref(false)
 const count = ref(0)
 const works = ref<WorkBrief[]>([])
 const tags = ref<TagItem[]>([])
+const cities = ref<string[]>([])
 const filters = ref<MapFilters>({ tagIds: [], workId: undefined })
 const selected = ref<{ point: LocationMapPoint; x: number; y: number } | null>(null)
 const detail = ref<LocationDetail | null>(null)
@@ -60,12 +61,17 @@ function showLocalToast(message: string) {
   toastTimer = window.setTimeout(() => (toast.value = ''), 2400)
 }
 
-/** 加载筛选选项：作品清单 + 标签字典 */
+/** 加载筛选选项：作品清单 + 标签字典 + 城市维度 */
 async function loadOptions() {
   try {
-    const [workPage, tagList] = await Promise.all([fetchWorks({ page: 1, size: 50 }), fetchTags()])
+    const [workPage, tagList, cityList] = await Promise.all([
+      fetchWorks({ page: 1, size: 50 }),
+      fetchTags(),
+      fetchLocationCities(),
+    ])
     works.value = workPage.list.map((item) => ({ id: item.id, title: item.title, author: item.author }))
     tags.value = tagList
+    cities.value = cityList
   } catch {
     // 选项加载失败不阻塞地图主体，仅失去筛选项
   }
@@ -150,7 +156,11 @@ function readMapState(): { view: { lat: number; lng: number; zoom: number } | nu
         : null
     return {
       view,
-      filters: { tagIds: parsed.filters?.tagIds ?? [], workId: parsed.filters?.workId },
+      filters: {
+        tagIds: parsed.filters?.tagIds ?? [],
+        workId: parsed.filters?.workId,
+        city: parsed.filters?.city,
+      },
     }
   } catch {
     return null
@@ -308,6 +318,7 @@ onBeforeUnmount(() => {
       v-model:filters="filters"
       :tags="tags"
       :works="works"
+      :cities="cities"
       :count="count"
     />
 

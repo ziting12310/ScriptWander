@@ -218,6 +218,7 @@ erDiagram
 | submission_id | BIGINT UNSIGNED | 是 | NULL | FK, UK | 来源投稿，一对一 |
 | status | TINYINT | 否 | 1 | IDX | 1 上线 / 0 下架 |
 | checkin_count | INT UNSIGNED | 否 | 0 | — | 累计打卡次数 |
+| city | VARCHAR(32) | 是 | NULL | IDX | 所在城市 / 地区，地图城市维度筛选依据（v1.6 新增，脚本 `11_location_city.sql`） |
 | hotness | INT UNSIGNED | 否 | 0 | IDX | 热度值（打卡权重计算） |
 | created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
 | updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
@@ -582,3 +583,4 @@ erDiagram
 | v1.3 | 2026-12-18 | 新增社交层（A 档，增量脚本 `08_social_tables.sql`）：`user_like` 点赞表、`user_favorite` 路线收藏表，并为 `checkin` / `route` 增加 `like_count` / `favorite_count` 冗余计数；表清单、状态字典、容量估算同步刷新。 |
 | v1.4 | 2026-12-18 | 新增留言表 `user_message`（C 档，增量脚本 `09_user_message.sql`）：一条留言归属「留言板主人 + 留言人」，不支持编辑、删除仅限作者或板主；表清单、容量估算同步刷新。 |
 | v1.5 | 2026-12-18 | 增量脚本 `10_tag_taxonomy_and_real_data.sql`：tag.category 口径改为四类：theme 题材 / scene 场景 / genre 体裁 / dynasty 年代（书店由 genre 纠正为 scene），标签由 3 条扩到 19 条；`work` 增 `genre` 字段支持书库按体裁筛选；同时修正 2 条早期导入丢字的脏数据（location#5 → 洪安古镇老街、work#3 → 湘行散记），补 4 部真实作品与 5 个真实点位。 |
+| v1.6 | 2026-12-19 | 增量脚本 `11_location_city.sql`：`location` 增 `city` 字段 + `idx_location_city` 索引，13 个点位按实际所在地回填（湘西 / 重庆 / 南京 / 上海 / 北京 / 哈尔滨 / 怀化），支撑地图城市维度筛选。 |

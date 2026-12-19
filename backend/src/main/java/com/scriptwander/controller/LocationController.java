@@ -62,6 +62,12 @@ public class LocationController {
         return Result.ok(locationService.hotLocations(limit));
     }
 
+    @Operation(summary = "城市维度选项（按上线点位数倒序）")
+    @GetMapping("/cities")
+    public Result<List<String>> cities() {
+        return Result.ok(locationService.listCities());
+    }
+
     @Operation(summary = "点位详情（含近期打卡）")
     @GetMapping("/{id}")
     public Result<LocationDetailVO> detail(@PathVariable Long id) {

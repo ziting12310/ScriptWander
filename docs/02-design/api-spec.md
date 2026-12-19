@@ -113,9 +113,10 @@
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
-| `/api/locations` | GET | 游客 | `workId, keyword, tagId, tags, city, bbox, sort（hot/new）, page, size` | 点位列表：`id, name, latitude, longitude, coverUrl, checkinCount, works[]` | 200 | 点位列表，仅上线点位 |
-| `/api/locations/{id}` | GET | 游客 | 路径 `id` | `id, name, latitude, longitude, reason, description, coverUrl, works[], checkinCount, recentCheckins[]` | 200 / 404 | 点位详情，含近期打卡摘要（最多 5 条），点位下架返回 404 |
-| `/api/locations/map` | GET | 游客 | `workId`、`tags` 可选；`bbox` 可选（minLng,minLat,maxLng,maxLat） | `[{ id, name, latitude, longitude, checkinCount, sourceType, tags[] }]` | 200 / 400 | 地图标记点，单次最多 500 个 |
+| `/api/locations` | GET | 游客 | `workId, keyword, tagId, tags, city, bbox, sort（hot/new）, page, size` | 点位列表：`id, name, city, latitude, longitude, coverUrl, checkinCount, works[]` | 200 | 点位列表，仅上线点位 |
+| `/api/locations/{id}` | GET | 游客 | 路径 `id` | `id, name, city, latitude, longitude, reason, description, coverUrl, works[], checkinCount, recentCheckins[]` | 200 / 404 | 点位详情，含近期打卡摘要（最多 5 条），点位下架返回 404 |
+| `/api/locations/map` | GET | 游客 | `workId`、`tags`、`city` 可选；`bbox` 可选（minLng,minLat,maxLng,maxLat） | `[{ id, name, latitude, longitude, checkinCount, sourceType, tags[] }]` | 200 / 400 | 地图标记点，单次最多 500 个；三个筛选维度取交集 |
+| `/api/locations/cities` | GET | 游客 | — | `["湘西","重庆","南京",…]` | 200 | 城市维度选项，仅统计上线点位，按点位数倒序（v1.7 新增） |
 | `/api/locations/hot` | GET | 游客 | `limit` 默认 6 | 点位列表 | 200 | 首页热门点位 |
 | `/api/locations/{id}/checkins` | GET | 游客 | `page, size` | 打卡列表：`id, content, checkinTime, images[], user{ id, username, avatarUrl }` | 200 / 404 | 点位详情页"近期打卡"，时间倒序 |
 
@@ -373,3 +374,4 @@
 | v1.4 | 2026-12-18 | 新增「十三、书友公开主页模块（B 档）」：`/api/users/{id}` 及其打卡 / 自建路线 / 收藏子列表；路线详情增加 `creatorId`、`creatorName`；原十三~十四章顺延为十四~十五章。明确「不做好友关系」，社交关系如需扩展只考虑单向关注。 |
 | v1.5 | 2026-12-18 | 主页模块扩展为 B / C 两档：新增留言板 `GET/POST /api/users/{id}/messages`、`DELETE /api/users/{id}/messages/{messageId}`（不能给自己留言；删除仅限留言作者或留言板主人）；资料卡增加 `messageCount`。登录入口统一为 `/login`，`/admin/login` 降级为重定向。 |
 | v1.6 | 2026-12-18 | `GET /api/works` 增加 `genre` 体裁筛选；作品列表 / 详情返回体补 `genre`（小说 / 散文 / 诗歌），管理端新增、编辑作品入参同步支持 `genre`，留空默认小说。 |
+| v1.7 | 2026-12-19 | 补齐地图「城市」筛选维度（LC-04 / B-08）：`/api/locations`、`/api/locations/map` 生效 `city` 参数（与标签、作品取交集）；新增 `GET /api/locations/cities` 返回城市选项；点位列表 / 详情返回体补 `city`。 |

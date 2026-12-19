@@ -112,6 +112,7 @@ public class LocationService {
         LocationDetailVO vo = new LocationDetailVO();
         vo.setId(location.getId());
         vo.setName(location.getName());
+        vo.setCity(location.getCity());
         vo.setLatitude(location.getLatitude());
         vo.setLongitude(location.getLongitude());
         vo.setCoverUrl(location.getCoverUrl());
@@ -167,8 +168,25 @@ public class LocationService {
         }).toList();
     }
 
-    public List<LocationBriefVO> hotLocations(Integer limit) {
-        int size = PageQuery.limit(limit, HOT_LIMIT_DEFAULT, HOT_LIMIT_MAX);
+    /**
+     * 城市维度选项：仅统计上线点位，按点位数倒序，供筛选抽屉渲染
+     */
+    public List<String> listCities() {
+        List<Location> locations = locationMapper.selectList(new LambdaQueryWrapper<Location>()
+                .eq(Location::getStatus, STATUS_ONLINE)
+                .isNotNull(Location::getCity));
+        return locations.stream()
+                .map(Location::getCity)
+                .filter(StringUtils::hasText)
+                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
+                .entrySet().stream()
+                .sorted(Map.Entry.<String, Long>comparingByValue().reversed()
+                        .thenComparing(Map.Entry.comparingByKey()))
+                .map(Map.Entry::getKey)
+                .toList();
+    }
+
+    public List<LocationBriefVO> hotLocations(Integer limit) {        int size = PageQuery.limit(limit, HOT_LIMIT_DEFAULT, HOT_LIMIT_MAX);
         List<Location> locations = locationMapper.selectPage(new Page<>(1, size, false),
                         new LambdaQueryWrapper<Location>()
                                 .eq(Location::getStatus, STATUS_ONLINE)
@@ -318,6 +336,9 @@ public class LocationService {
         }
         if (StringUtils.hasText(query.getKeyword())) {
             wrapper.like(Location::getName, query.getKeyword().trim());
+        }
+        if (StringUtils.hasText(query.getCity())) {
+            wrapper.eq(Location::getCity, query.getCity().trim());
         }
         applyBbox(wrapper, query.getBbox());
         return true;

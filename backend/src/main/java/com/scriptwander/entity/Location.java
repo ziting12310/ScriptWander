@@ -20,6 +20,11 @@ public class Location {
 
     private String name;
 
+    /**
+     * 所在城市 / 地区（筛选维度之一）
+     */
+    private String city;
+
     private BigDecimal latitude;
 
     private BigDecimal longitude;
