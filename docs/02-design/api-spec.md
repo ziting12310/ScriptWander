@@ -376,3 +376,4 @@
 | v1.6 | 2026-12-18 | `GET /api/works` 增加 `genre` 体裁筛选；作品列表 / 详情返回体补 `genre`（小说 / 散文 / 诗歌），管理端新增、编辑作品入参同步支持 `genre`，留空默认小说。 |
 | v1.7 | 2026-12-19 | 补齐地图「城市」筛选维度（LC-04 / B-08）：`/api/locations`、`/api/locations/map` 生效 `city` 参数（与标签、作品取交集）；新增 `GET /api/locations/cities` 返回城市选项；点位列表 / 详情返回体补 `city`。 |
 | v1.8 | 2026-12-19 | 书目与点位大规模扩充（`12_bulk_catalog.sql`：作品 6 → 50 部、点位 13 → 79 个、城市 7 → 27 个、省份 18 个、标签 19 → 21 条）：`GET /api/locations/cities` 返回体由 `string[]` 改为 `CityOptionVO[]`（`city` / `province` / `count`），供前端按省份两级分组；`/api/works` 体裁取值扩为 小说 / 散文 / 诗歌。 |
+| v1.9 | 2026-12-19 | 筛选面板精简（`13_tag_more_dims.sql`：tag 新增 theme 乡土 / 人文 / 都市 / 科幻 与 genre 随笔，标签 21 → 26 条）：`GET /api/tags` 返回体补 `count`（关联的上线点位数），供前端取「热门前几个」与「更多」小窗按热度排序；`GET /api/locations/cities` 已含 `province`，前端据此按拼音首字母分组。 |

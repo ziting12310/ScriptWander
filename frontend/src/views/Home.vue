@@ -13,6 +13,7 @@ import ChinaMap from '@/components/map/ChinaMap.vue'
 import MapSearch from '@/components/map/MapSearch.vue'
 import LocationCard from '@/components/LocationCard.vue'
 import FilterDrawer from '@/components/FilterDrawer.vue'
+import FilterAllDialog from '@/components/FilterAllDialog.vue'
 import MobileTabBar from '@/components/common/MobileTabBar.vue'
 import SiteNav from '@/components/common/SiteNav.vue'
 import { useAuth } from '@/composables/useAuth'
@@ -45,6 +46,9 @@ const MAP_STATE_KEY = 'scriptwander_map_state'
 
 const mapRef = ref<InstanceType<typeof ChinaMap> | null>(null)
 const drawerOpen = ref(false)
+/** 全部筛选小窗：是否打开 + 从哪个维度进来（滚动定位） */
+const allOpen = ref(false)
+const allSection = ref('city')
 const searchOpen = ref(false)
 const loading = ref(false)
 const count = ref(0)
@@ -73,11 +77,19 @@ function showLocalToast(message: string) {
 async function loadOptions() {
   try {
     const [workPage, tagList, cityList] = await Promise.all([
-      fetchWorks({ page: 1, size: 50 }),
+      fetchWorks({ page: 1, size: 200 }),
       fetchTags(),
       fetchLocationCities(),
     ])
-    works.value = workPage.list.map((item) => ({ id: item.id, title: item.title, author: item.author }))
+    // 作品按关联点位数倒序，「热门作品」才是真正点位最多的那几部
+    works.value = workPage.list
+      .map((item) => ({
+        id: item.id,
+        title: item.title,
+        author: item.author,
+        locationCount: item.locationCount ?? 0,
+      }))
+      .sort((a, b) => b.locationCount - a.locationCount || a.id - b.id)
     tags.value = tagList
     cities.value = cityList
   } catch {
@@ -177,6 +189,12 @@ function readMapState(): { view: { lat: number; lng: number; zoom: number } | nu
 
 function startRoam() {
   showLocalToast('拖拽平移、滚轮缩放，点击书签查看文学内容')
+}
+
+/** 抽屉里的「更多」→ 打开全部筛选小窗，并滚动到对应维度 */
+function openAll(section: string) {
+  allSection.value = section
+  allOpen.value = true
 }
 
 /** 浮卡「查看详情」→ P-03 点位详情页；地图视野由 KeepAlive 保留 */
@@ -328,6 +346,17 @@ onBeforeUnmount(() => {
       :works="works"
       :cities="cities"
       :count="count"
+      @open-all="openAll"
+    />
+
+    <!-- ═══════════ 浮层：全部筛选小窗（点「更多」打开） ═══════════ -->
+    <FilterAllDialog
+      v-model:open="allOpen"
+      v-model:filters="filters"
+      :section="allSection"
+      :tags="tags"
+      :cities="cities"
+      :works="works"
     />
 
     <!-- ═══════════ 浮层：点位轻量浮卡 ═══════════ -->

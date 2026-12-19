@@ -7,6 +7,8 @@ export interface WorkBrief {
   id: number
   title: string
   author?: string
+  /** 关联点位数，用于筛选面板按热度排序 */
+  locationCount?: number
 }
 
 /** 地图标记点（对应 LocationMapVO，仅含地图渲染所需字段） */
@@ -39,8 +41,10 @@ export interface LocationBrief {
 export interface TagItem {
   id: number
   name: string
-  /** theme 题材 / dynasty 朝代 / genre 体裁 */
+  /** theme 主题 / scene 场景 / genre 体裁 / dynasty 年代 */
   category: string
+  /** 关联的上线点位数（筛选面板用于取热门前几个并展示计数） */
+  count?: number
 }
 
 /** 打卡人摘要（对应 CheckinUserVO） */
