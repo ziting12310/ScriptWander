@@ -116,7 +116,7 @@
 | `/api/locations` | GET | 游客 | `workId, keyword, tagId, tags, city, bbox, sort（hot/new）, page, size` | 点位列表：`id, name, city, latitude, longitude, coverUrl, checkinCount, works[]` | 200 | 点位列表，仅上线点位 |
 | `/api/locations/{id}` | GET | 游客 | 路径 `id` | `id, name, city, latitude, longitude, reason, description, coverUrl, works[], checkinCount, recentCheckins[]` | 200 / 404 | 点位详情，含近期打卡摘要（最多 5 条），点位下架返回 404 |
 | `/api/locations/map` | GET | 游客 | `workId`、`tags`、`city` 可选；`bbox` 可选（minLng,minLat,maxLng,maxLat） | `[{ id, name, latitude, longitude, checkinCount, sourceType, tags[] }]` | 200 / 400 | 地图标记点，单次最多 500 个；三个筛选维度取交集 |
-| `/api/locations/cities` | GET | 游客 | — | `["湘西","重庆","南京",…]` | 200 | 城市维度选项，仅统计上线点位，按点位数倒序（v1.7 新增） |
+| `/api/locations/cities` | GET | 游客 | — | `[{"city":"南京","province":"江苏","count":6},…]` | 200 | 地区维度选项：城市 + 省份 + 上线点位数，按点位数倒序（v1.7 新增，v1.8 改为对象并补 `province` / `count`） |
 | `/api/locations/hot` | GET | 游客 | `limit` 默认 6 | 点位列表 | 200 | 首页热门点位 |
 | `/api/locations/{id}/checkins` | GET | 游客 | `page, size` | 打卡列表：`id, content, checkinTime, images[], user{ id, username, avatarUrl }` | 200 / 404 | 点位详情页"近期打卡"，时间倒序 |
 
@@ -375,3 +375,4 @@
 | v1.5 | 2026-12-18 | 主页模块扩展为 B / C 两档：新增留言板 `GET/POST /api/users/{id}/messages`、`DELETE /api/users/{id}/messages/{messageId}`（不能给自己留言；删除仅限留言作者或留言板主人）；资料卡增加 `messageCount`。登录入口统一为 `/login`，`/admin/login` 降级为重定向。 |
 | v1.6 | 2026-12-18 | `GET /api/works` 增加 `genre` 体裁筛选；作品列表 / 详情返回体补 `genre`（小说 / 散文 / 诗歌），管理端新增、编辑作品入参同步支持 `genre`，留空默认小说。 |
 | v1.7 | 2026-12-19 | 补齐地图「城市」筛选维度（LC-04 / B-08）：`/api/locations`、`/api/locations/map` 生效 `city` 参数（与标签、作品取交集）；新增 `GET /api/locations/cities` 返回城市选项；点位列表 / 详情返回体补 `city`。 |
+| v1.8 | 2026-12-19 | 书目与点位大规模扩充（`12_bulk_catalog.sql`：作品 6 → 50 部、点位 13 → 79 个、城市 7 → 27 个、省份 18 个、标签 19 → 21 条）：`GET /api/locations/cities` 返回体由 `string[]` 改为 `CityOptionVO[]`（`city` / `province` / `count`），供前端按省份两级分组；`/api/works` 体裁取值扩为 小说 / 散文 / 诗歌。 |

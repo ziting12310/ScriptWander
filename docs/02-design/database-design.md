@@ -219,6 +219,7 @@ erDiagram
 | status | TINYINT | 否 | 1 | IDX | 1 上线 / 0 下架 |
 | checkin_count | INT UNSIGNED | 否 | 0 | — | 累计打卡次数 |
 | city | VARCHAR(32) | 是 | NULL | IDX | 所在城市 / 地区，地图城市维度筛选依据（v1.6 新增，脚本 `11_location_city.sql`） |
+| province | VARCHAR(32) | 是 | NULL | — | 所属省份 / 直辖市，城市筛选按省份两级分组的依据（v1.7 新增，脚本 `12_bulk_catalog.sql`） |
 | hotness | INT UNSIGNED | 否 | 0 | IDX | 热度值（打卡权重计算） |
 | created_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 创建时间 |
 | updated_at | DATETIME | 否 | CURRENT_TIMESTAMP | — | 更新时间 |
@@ -584,3 +585,4 @@ erDiagram
 | v1.4 | 2026-12-18 | 新增留言表 `user_message`（C 档，增量脚本 `09_user_message.sql`）：一条留言归属「留言板主人 + 留言人」，不支持编辑、删除仅限作者或板主；表清单、容量估算同步刷新。 |
 | v1.5 | 2026-12-18 | 增量脚本 `10_tag_taxonomy_and_real_data.sql`：tag.category 口径改为四类：theme 题材 / scene 场景 / genre 体裁 / dynasty 年代（书店由 genre 纠正为 scene），标签由 3 条扩到 19 条；`work` 增 `genre` 字段支持书库按体裁筛选；同时修正 2 条早期导入丢字的脏数据（location#5 → 洪安古镇老街、work#3 → 湘行散记），补 4 部真实作品与 5 个真实点位。 |
 | v1.6 | 2026-12-19 | 增量脚本 `11_location_city.sql`：`location` 增 `city` 字段 + `idx_location_city` 索引，13 个点位按实际所在地回填（湘西 / 重庆 / 南京 / 上海 / 北京 / 哈尔滨 / 怀化），支撑地图城市维度筛选。 |
+| v1.7 | 2026-12-19 | 增量脚本 `12_bulk_catalog.sql`：`location` 增 `province`；新增 45 部真实作品（作品 6 → 50 部，体裁扩出「诗歌」）与 66 个真实点位（点位 13 → 79 个，覆盖 18 个省份 / 27 个城市），每个点位均挂 4 个标签并关联主属作品；`tag` 补 2 条：桥（scene）、诗歌（genre），标签 19 → 21 条。 |

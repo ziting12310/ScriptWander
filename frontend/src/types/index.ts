@@ -275,6 +275,13 @@ export interface MapFilters {
   city?: string
 }
 
+/** 城市筛选选项（对应 CityOptionVO）：城市 + 省份 + 点位数 */
+export interface CityOption {
+  city: string
+  province: string
+  count: number
+}
+
 /* ── 管理后台（A-01 ~ A-07） ───────────────────────────── */
 
 /** 管理端作品（对应 AdminWorkVO） */

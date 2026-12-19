@@ -25,6 +25,11 @@ public class Location {
      */
     private String city;
 
+    /**
+     * 所属省份 / 直辖市（城市筛选按省份两级分组）
+     */
+    private String province;
+
     private BigDecimal latitude;
 
     private BigDecimal longitude;

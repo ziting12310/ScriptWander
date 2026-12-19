@@ -30,6 +30,7 @@ import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.AdminLocationVO;
 import com.scriptwander.vo.CheckinUserVO;
 import com.scriptwander.vo.CheckinVO;
+import com.scriptwander.vo.CityOptionVO;
 import com.scriptwander.vo.LocationBriefVO;
 import com.scriptwander.vo.LocationDetailVO;
 import com.scriptwander.vo.LocationMapVO;
@@ -169,20 +170,30 @@ public class LocationService {
     }
 
     /**
-     * 城市维度选项：仅统计上线点位，按点位数倒序，供筛选抽屉渲染
+     * 城市维度选项：仅统计上线点位，返回「城市 + 省份 + 点位数」，
+     * 先按点位数倒序（城市热度），同省城市聚在一起由前端分组渲染。
      */
-    public List<String> listCities() {
+    public List<CityOptionVO> listCities() {
         List<Location> locations = locationMapper.selectList(new LambdaQueryWrapper<Location>()
                 .eq(Location::getStatus, STATUS_ONLINE)
                 .isNotNull(Location::getCity));
-        return locations.stream()
-                .map(Location::getCity)
-                .filter(StringUtils::hasText)
-                .collect(Collectors.groupingBy(Function.identity(), Collectors.counting()))
-                .entrySet().stream()
-                .sorted(Map.Entry.<String, Long>comparingByValue().reversed()
-                        .thenComparing(Map.Entry.comparingByKey()))
-                .map(Map.Entry::getKey)
+        record Key(String city, String province) {
+        }
+        Map<Key, Long> counter = locations.stream()
+                .filter(l -> StringUtils.hasText(l.getCity()))
+                .collect(Collectors.groupingBy(
+                        l -> new Key(l.getCity(), StringUtils.hasText(l.getProvince()) ? l.getProvince() : l.getCity()),
+                        Collectors.counting()));
+        return counter.entrySet().stream()
+                .sorted((a, b) -> {
+                    int c = Long.compare(b.getValue(), a.getValue());
+                    if (c != 0) {
+                        return c;
+                    }
+                    c = a.getKey().province().compareTo(b.getKey().province());
+                    return c != 0 ? c : a.getKey().city().compareTo(b.getKey().city());
+                })
+                .map(e -> new CityOptionVO(e.getKey().city(), e.getKey().province(), e.getValue()))
                 .toList();
     }
 

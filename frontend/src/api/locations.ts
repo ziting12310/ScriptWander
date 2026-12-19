@@ -6,6 +6,7 @@ import type {
   Checkin,
   CheckinCreated,
   CheckinEligibility,
+  CityOption,
   LocationBrief,
   LocationDetail,
   LocationMapPoint,
@@ -39,9 +40,9 @@ export function fetchLocationsMap(
   )
 }
 
-/** 城市维度选项（按上线点位数倒序） */
-export function fetchLocationCities(): Promise<string[]> {
-  return http.get<string[]>('/locations/cities')
+/** 城市维度选项（城市 + 省份 + 点位数，按点位数倒序） */
+export function fetchLocationCities(): Promise<CityOption[]> {
+  return http.get<CityOption[]>('/locations/cities')
 }
 
 /** 点位详情（含近期打卡；下架点位返回 404） */

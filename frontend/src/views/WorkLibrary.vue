@@ -19,7 +19,7 @@ const router = useRouter()
 
 const keyword = ref('')
 const sort = ref<'latest' | 'hot'>('hot')
-/** 体裁筛选：'' 全部 / 小说 / 散文（当前书库只有这两类） */
+/** 体裁筛选：'' 全部 / 小说 / 散文 / 诗歌 */
 const genre = ref('')
 const page = ref(1)
 const total = ref(0)
@@ -113,7 +113,12 @@ onBeforeUnmount(() => window.clearTimeout(debounceTimer))
     <div class="mb-5 flex flex-wrap items-center gap-2">
       <span class="mr-1 text-[12px] text-[#9AA29C]">体裁</span>
       <button
-        v-for="item in [{ value: '', label: '全部' }, { value: '小说', label: '小说' }, { value: '散文', label: '散文' }] as const"
+        v-for="item in [
+          { value: '', label: '全部' },
+          { value: '小说', label: '小说' },
+          { value: '散文', label: '散文' },
+          { value: '诗歌', label: '诗歌' },
+        ] as const"
         :key="item.value"
         class="cursor-pointer rounded-full border px-3.5 py-1 text-[13px] transition-colors"
         :class="

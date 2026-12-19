@@ -18,7 +18,15 @@ import SiteNav from '@/components/common/SiteNav.vue'
 import { useAuth } from '@/composables/useAuth'
 import { fetchLocationCities, fetchLocationDetail, fetchTags } from '@/api/locations'
 import { fetchWorks } from '@/api/works'
-import type { LocationBrief, LocationDetail, LocationMapPoint, MapFilters, TagItem, WorkBrief } from '@/types'
+import type {
+  CityOption,
+  LocationBrief,
+  LocationDetail,
+  LocationMapPoint,
+  MapFilters,
+  TagItem,
+  WorkBrief,
+} from '@/types'
 
 defineOptions({ name: 'HomeView' })
 
@@ -42,7 +50,7 @@ const loading = ref(false)
 const count = ref(0)
 const works = ref<WorkBrief[]>([])
 const tags = ref<TagItem[]>([])
-const cities = ref<string[]>([])
+const cities = ref<CityOption[]>([])
 const filters = ref<MapFilters>({ tagIds: [], workId: undefined })
 const selected = ref<{ point: LocationMapPoint; x: number; y: number } | null>(null)
 const detail = ref<LocationDetail | null>(null)

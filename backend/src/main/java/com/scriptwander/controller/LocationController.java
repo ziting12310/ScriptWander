@@ -11,6 +11,7 @@ import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.CheckinCreatedVO;
 import com.scriptwander.vo.CheckinEligibilityVO;
 import com.scriptwander.vo.CheckinVO;
+import com.scriptwander.vo.CityOptionVO;
 import com.scriptwander.vo.LocationBriefVO;
 import com.scriptwander.vo.LocationDetailVO;
 import com.scriptwander.vo.LocationMapVO;
@@ -62,9 +63,9 @@ public class LocationController {
         return Result.ok(locationService.hotLocations(limit));
     }
 
-    @Operation(summary = "城市维度选项（按上线点位数倒序）")
+    @Operation(summary = "城市维度选项（城市 + 省份 + 点位数，按点位数倒序）")
     @GetMapping("/cities")
-    public Result<List<String>> cities() {
+    public Result<List<CityOptionVO>> cities() {
         return Result.ok(locationService.listCities());
     }
 

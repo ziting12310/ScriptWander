@@ -6,7 +6,7 @@
  */
 import { computed } from 'vue'
 import { SlidersHorizontal, X } from 'lucide-vue-next'
-import type { MapFilters, TagItem, WorkBrief } from '@/types'
+import type { CityOption, MapFilters, TagItem, WorkBrief } from '@/types'
 
 const GROUP_LABELS: Record<string, string> = {
   theme: '题材',
@@ -20,8 +20,8 @@ const props = defineProps<{
   filters: MapFilters
   tags: TagItem[]
   works: WorkBrief[]
-  /** 城市维度选项（后端按上线点位数倒序返回） */
-  cities: string[]
+  /** 城市维度选项（城市 + 省份 + 点位数，后端按点位数倒序返回） */
+  cities: CityOption[]
   count: number
 }>()
 
@@ -49,6 +49,20 @@ const groups = computed(() => {
   const others = props.tags.filter((tag) => !order.includes(tag.category))
   if (others.length) list.push({ category: 'other', label: '其他', items: others })
   return list
+})
+
+/** 城市按省份分组：保持后端「点位数倒序」的组内与组间顺序 */
+const cityGroups = computed(() => {
+  const map = new Map<string, CityOption[]>()
+  for (const item of props.cities) {
+    const list = map.get(item.province)
+    if (list) {
+      list.push(item)
+    } else {
+      map.set(item.province, [item])
+    }
+  }
+  return Array.from(map, ([province, items]) => ({ province, items }))
 })
 
 function patch(p: Partial<MapFilters>) {
@@ -105,8 +119,11 @@ function clearAll() {
       </header>
 
       <div class="flex-1 overflow-y-auto px-4 pb-3 pt-3">
-        <template v-if="cities.length">
-          <p class="section-label">城市</p>
+        <template v-if="cityGroups.length">
+          <div class="flex items-baseline justify-between">
+            <p class="section-label">地区</p>
+            <span class="text-[10px] text-[#9AA29C]">按省份分组 · 计点位</span>
+          </div>
           <div class="mt-1.5 flex flex-wrap gap-1.5">
             <button
               :class="filters.city ? 'chip-btn' : 'chip-btn chip-on'"
@@ -114,14 +131,19 @@ function clearAll() {
             >
               不限
             </button>
-            <button
-              v-for="city in cities"
-              :key="city"
-              :class="filters.city === city ? 'chip-btn chip-on' : 'chip-btn'"
-              @click="toggleCity(city)"
-            >
-              {{ city }}
-            </button>
+          </div>
+          <div v-for="group in cityGroups" :key="group.province" class="mt-2">
+            <p class="mb-1 text-[11px] text-[#9AA29C]">{{ group.province }}</p>
+            <div class="flex flex-wrap gap-1.5">
+              <button
+                v-for="item in group.items"
+                :key="item.city"
+                :class="filters.city === item.city ? 'chip-btn chip-on' : 'chip-btn'"
+                @click="toggleCity(item.city)"
+              >
+                {{ item.city }}<span class="ml-1 text-[10px] opacity-60">{{ item.count }}</span>
+              </button>
+            </div>
           </div>
         </template>
 
