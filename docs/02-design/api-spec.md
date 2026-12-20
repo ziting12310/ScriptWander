@@ -127,7 +127,7 @@
 | `/api/admin/locations` | GET | ADMIN | `keyword, workId, status, page, size` | 点位列表（含下架） | 200 | 点位管理列表 |
 | `/api/admin/locations/{id}` | PUT | ADMIN | `name, latitude, longitude, description, coverUrl` | — | 200 / 400 / 404 | 修正点位信息 |
 | `/api/admin/locations/{id}/status` | PATCH | ADMIN | `status` 1/0 | — | 200 / 404 | 上线 / 下架点位 |
-| `/api/admin/locations/{id}/official` | PATCH | ADMIN | `sourceType` 固定 2 | — | 200 / 404 | 标记为官方点位 |
+| `/api/admin/locations/{id}/source-type` | PATCH | ADMIN | `sourceType` 1 用户投稿 / 2 官方 | — | 200 / 400 / 404 | 标记为官方点位，或把官方点位改回用户投稿 |
 
 ---
 
@@ -265,13 +265,15 @@
 
 ---
 
-## 九、用户管理模块（管理端）
+## 九、用户管理与打卡管理模块（管理端）
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
 | `/api/admin/users` | GET | ADMIN | `keyword, status, role, page, size` | 用户列表：`id, username, email, role, status, createdAt, lastLoginAt` | 200 | 用户管理列表 |
 | `/api/admin/users/{id}/status` | PATCH | ADMIN | `status` 1/0 | — | 200 / 404 | 封禁 / 解禁；封禁后其 token 失效 |
 | `/api/admin/users/{id}/records` | GET | ADMIN | `type（submission/checkin）`、`page, size` | 对应记录列表 | 200 / 404 | 查看用户行为记录 |
+| `/api/admin/checkins` | GET | ADMIN | `keyword, status, locationId, page, size` | 打卡列表：`id, content, images, checkinTime, likeCount, status, userId, username, locationId, locationName, workTitle` | 200 | 打卡管理列表；含 `status=0` 的已隐藏记录，`keyword` 同时匹配打卡内容与作者用户名 |
+| `/api/admin/checkins/{id}/status` | PATCH | ADMIN | `status` 1/0 | — | 200 / 400 / 404 | 隐藏（0）/ 恢复（1）打卡；隐藏后不进入点位「近期打卡」、个人中心与路线进度聚合，并同步点位 `checkinCount -1`、`hotness -3`（下限 0），恢复对称回补；状态未变化时幂等不重复计数 |
 
 ---
 
@@ -342,6 +344,7 @@
 | 社交互动（A 档） | `POST/DELETE /api/checkins/{id}/like`、`POST/DELETE /api/routes/{id}/favorite`、`GET /api/me/favorites` |
 | 书友公开主页（B 档） | `GET /api/users/{id}`、`/checkins`、`/routes`、`/favorites` |
 | AU-01 ~ AU-03 | `/api/admin/users`、`/status`、`/records` |
+| CI-06（AU-04） | `GET /api/admin/checkins`、`PATCH /api/admin/checkins/{id}/status` |
 | AO-01 | `/api/admin/stats/overview`、`/checkins/trend` |
 | NFR-S04 | `/api/files/images`、`/api/files/images/batch` |
 

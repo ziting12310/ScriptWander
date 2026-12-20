@@ -4,6 +4,7 @@
  */
 import {
   BookOpen,
+  CalendarCheck,
   ClipboardCheck,
   LayoutDashboard,
   LogOut,
@@ -25,6 +26,7 @@ const navs = [
   { label: '投稿审核', to: '/admin/reviews', icon: ClipboardCheck },
   { label: '点位管理', to: '/admin/locations', icon: MapPin },
   { label: '用户管理', to: '/admin/users', icon: Users },
+  { label: '打卡管理', to: '/admin/checkins', icon: CalendarCheck },
   { label: '路线管理', to: '/admin/routes', icon: RouteIcon },
 ]
 

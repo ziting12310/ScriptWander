@@ -5,6 +5,7 @@
  */
 import { http } from '@/api/http'
 import type {
+  AdminCheckin,
   AdminLocation,
   AdminRouteBrief,
   AdminRouteDetail,
@@ -175,6 +176,34 @@ export function fetchAdminUsers(query: AdminUserQuery = {}): Promise<PageResult<
 /** 封禁（0）/ 解禁（1） */
 export function updateAdminUserStatus(id: number, status: 0 | 1): Promise<void> {
   return http.patch<void>(`/admin/users/${id}/status`, { status })
+}
+
+/* ── 打卡管理 ─────────────────────────────────────────── */
+
+export interface AdminCheckinQuery {
+  keyword?: string
+  status?: 0 | 1
+  locationId?: number
+  page?: number
+  size?: number
+}
+
+/** 打卡列表（含已隐藏） */
+export function fetchAdminCheckins(
+  query: AdminCheckinQuery = {},
+): Promise<PageResult<AdminCheckin>> {
+  return http.get<PageResult<AdminCheckin>>('/admin/checkins', {
+    keyword: query.keyword,
+    status: query.status,
+    locationId: query.locationId,
+    page: query.page ?? 1,
+    size: query.size ?? 10,
+  })
+}
+
+/** 隐藏（0）/ 恢复（1）打卡 */
+export function updateAdminCheckinStatus(id: number, status: 0 | 1): Promise<void> {
+  return http.patch<void>(`/admin/checkins/${id}/status`, { status })
 }
 
 /* ── 路线管理与审核 ───────────────────────────────────── */

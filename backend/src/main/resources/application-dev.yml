@@ -23,3 +23,9 @@ logging:
   level:
     root: info
     com.scriptwander: debug
+
+# 本地开发：库中无管理员时自动建一个演示管理员，密码可用 ADMIN_INIT_PASSWORD 覆盖
+app:
+  admin:
+    init-username: ${ADMIN_INIT_USERNAME:admin}
+    init-password: ${ADMIN_INIT_PASSWORD:123456}

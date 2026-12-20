@@ -24,11 +24,27 @@ mysql -uroot -p < db/03_indexes.sql
 mysql -uroot -p < db/04_init_data.sql
 # 5. 演示数据（可选，仅开发环境；含演示账号）
 mysql -uroot -p < db/05_demo_data.sql
-# 6. 打包并启动
+# 6. 三角色演示账号
+mysql -uroot -p < db/06_demo_three_roles.sql
+# 7. 社交层：点赞 / 收藏 / 计数字段
+mysql -uroot -p < db/08_social_tables.sql
+# 8. 留言表
+mysql -uroot -p < db/09_user_message.sql
+# 9. 标签体系与首批真实点位
+mysql -uroot -p < db/10_tag_taxonomy_and_real_data.sql
+# 10. location.city 字段与城市回填
+mysql -uroot -p < db/11_location_city.sql
+# 11. location.province + 扩充到 50 部作品 / 79 个点位
+mysql -uroot -p < db/12_bulk_catalog.sql
+# 12. 标签更多维度
+mysql -uroot -p < db/13_tag_more_dims.sql
+# 13. 打包并启动
 cd backend && mvn clean package && java -jar target/scriptwander-backend-1.0.0.jar
 ```
 
-演示账号：`admin / 123456`（ADMIN）、`lin001 / 123456`（READER）。导入 05_demo_data.sql 时若账号不存在会自动创建，否则沿用已有账号；不导入演示数据时，admin 由后端启动时的 AdminInitializer 自动创建。
+> `db/07_clean_fake_checkins.sql` 是清理脚本（清掉早期造的假打卡），只在需要还原干净演示数据时单独执行，不属于初始化顺序。
+
+演示账号：`admin / 123456`（ADMIN）、`lin001 / 123456`（READER），仅限本地演示。管理员账号在库中无 ADMIN 时由 `AdminInitializer` 创建，初始密码取 `ADMIN_INIT_PASSWORD`（dev 默认 `123456`；未配置则不创建），密码不会写入日志。
 
 ## 3. 接口回归结果（33 项，全部通过）
 
@@ -56,6 +72,7 @@ cd backend && mvn clean package && java -jar target/scriptwander-backend-1.0.0.j
 | 审核 | 待审队列 | 200 | PASS |
 | 路线管理 | 待审路线 | 200 | PASS |
 | 用户管理 | 用户列表 | 200 | PASS |
+| 打卡管理 | 打卡列表（含已隐藏、内容 / 用户名搜索、状态筛选） | 200 | PASS |
 | 权限 | 非管理员访问 /admin/** | 403 | PASS |
 | 文件 | 不存在的静态资源 | 404 | PASS |
 | 文档 | /v3/api-docs | 200 | PASS |
@@ -71,6 +88,9 @@ cd backend && mvn clean package && java -jar target/scriptwander-backend-1.0.0.j
 | 打卡限频 | 5 秒内同点位重复 | 429 |
 | 打卡权限 | 管理员打卡 | 403 |
 | 计数一致性 | 打卡 +1 / 删除 -1 | 库中 `checkin_count/hotness` 正确回落 |
+| 打卡隐藏 | 管理员隐藏某条打卡 | `status=0`，点位 `checkin_count -1`、`hotness -3`（下限 0），点位详情「近期打卡」不再返回该条 |
+| 打卡恢复 | 隐藏后再恢复 | `status=1`，点位计数与热度对称回补，重复恢复不重复计数（幂等） |
+| 打卡管理权限 | 书友 / 匿名访问 `/api/admin/checkins` | 403 / 401；非法 `status`（如 2）返回 400，不存在的 id 返回 404 |
 | 路线进度 | 下架点位剔除后重算 | 有效成员数为分母 |
 | 草稿提交 | 有效成员 < 2 | 400 |
 | 封禁联动 | 封禁后旧 token 访问 | 401 |

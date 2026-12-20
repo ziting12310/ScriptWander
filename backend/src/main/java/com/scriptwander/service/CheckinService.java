@@ -6,6 +6,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.ResultCode;
+import com.scriptwander.dto.AdminCheckinQuery;
 import com.scriptwander.dto.CheckinRequest;
 import com.scriptwander.entity.AppUser;
 import com.scriptwander.entity.Checkin;
@@ -23,6 +24,7 @@ import com.scriptwander.mapper.LocationWorkMapper;
 import com.scriptwander.mapper.SubmissionMapper;
 import com.scriptwander.mapper.WorkMapper;
 import com.scriptwander.util.GeoUtils;
+import com.scriptwander.vo.AdminCheckinVO;
 import com.scriptwander.vo.CheckinCreatedVO;
 import com.scriptwander.vo.CheckinEligibilityVO;
 import com.scriptwander.vo.MyCheckinVO;
@@ -30,6 +32,7 @@ import com.scriptwander.vo.UserStatsVO;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.util.StringUtils;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
@@ -37,6 +40,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Set;
 import java.util.stream.Collectors;
 
@@ -48,6 +52,8 @@ import java.util.stream.Collectors;
 public class CheckinService {
 
     private static final int STATUS_NORMAL = 1;
+
+    private static final int STATUS_HIDDEN = 0;
 
     private static final int LOCATION_ONLINE = 1;
 
@@ -176,6 +182,85 @@ public class CheckinService {
                 .gt(Location::getCheckinCount, 0)
                 .setSql("checkin_count = checkin_count - 1, hotness = GREATEST(hotness - "
                         + HOTNESS_WEIGHT + ", 0)"));
+    }
+
+    /**
+     * 管理端打卡列表：含已隐藏记录，支持按内容 / 用户名关键字、点位与状态筛选
+     */
+    public PageResult<AdminCheckinVO> pageAdmin(AdminCheckinQuery query) {
+        LambdaQueryWrapper<Checkin> wrapper = new LambdaQueryWrapper<>();
+        if (StringUtils.hasText(query.getKeyword())) {
+            String keyword = query.getKeyword().trim();
+            List<Long> userIds = appUserMapper.selectList(new LambdaQueryWrapper<AppUser>()
+                            .like(AppUser::getUsername, keyword))
+                    .stream().map(AppUser::getId).toList();
+            wrapper.and(w -> {
+                w.like(Checkin::getContent, keyword);
+                if (!userIds.isEmpty()) {
+                    w.or().in(Checkin::getUserId, userIds);
+                }
+            });
+        }
+        wrapper.eq(query.getLocationId() != null, Checkin::getLocationId, query.getLocationId());
+        wrapper.eq(query.getStatus() != null, Checkin::getStatus, query.getStatus());
+        wrapper.orderByDesc(Checkin::getCheckinTime).orderByDesc(Checkin::getId);
+        Page<Checkin> page = checkinMapper.selectPage(new Page<>(query.getPage(), query.getSize()), wrapper);
+        List<Checkin> records = page.getRecords();
+        Map<Long, List<String>> images = imagesOf(records.stream().map(Checkin::getId).toList());
+        Map<Long, Location> locations = locationsOf(records.stream().map(Checkin::getLocationId).toList());
+        Map<Long, String> workTitles = workTitlesOf(records.stream().map(Checkin::getLocationId).toList());
+        Map<Long, AppUser> users = records.isEmpty() ? Map.of()
+                : appUserMapper.selectBatchIds(records.stream().map(Checkin::getUserId).distinct().toList())
+                .stream().collect(Collectors.toMap(AppUser::getId, user -> user));
+        List<AdminCheckinVO> list = records.stream().map(checkin -> {
+            AdminCheckinVO vo = new AdminCheckinVO();
+            vo.setId(checkin.getId());
+            vo.setContent(checkin.getContent());
+            vo.setImages(images.getOrDefault(checkin.getId(), List.of()));
+            vo.setCheckinTime(checkin.getCheckinTime());
+            vo.setLikeCount(checkin.getLikeCount() == null ? 0 : checkin.getLikeCount());
+            vo.setStatus(checkin.getStatus());
+            vo.setUserId(checkin.getUserId());
+            AppUser user = users.get(checkin.getUserId());
+            vo.setUsername(user == null ? null : user.getUsername());
+            vo.setLocationId(checkin.getLocationId());
+            Location location = locations.get(checkin.getLocationId());
+            vo.setLocationName(location == null ? null : location.getName());
+            vo.setWorkTitle(workTitles.get(checkin.getLocationId()));
+            return vo;
+        }).toList();
+        return PageResult.of(list, page.getTotal(), page.getCurrent(), page.getSize());
+    }
+
+    /**
+     * 管理端隐藏 / 恢复正常打卡：与点位打卡数、热度同事务调整，状态未变化时不重复计数
+     */
+    @Transactional
+    public void updateStatusByAdmin(Long id, Integer status) {
+        if (status == null || (status != STATUS_NORMAL && status != STATUS_HIDDEN)) {
+            throw new BusinessException(ResultCode.PARAM_INVALID, "状态仅支持 1 正常 / 0 隐藏");
+        }
+        Checkin checkin = checkinMapper.selectById(id);
+        if (checkin == null) {
+            throw new BusinessException(ResultCode.NOT_FOUND, "打卡记录不存在");
+        }
+        if (Objects.equals(checkin.getStatus(), status)) {
+            return;
+        }
+        checkinMapper.update(null, new LambdaUpdateWrapper<Checkin>()
+                .eq(Checkin::getId, id)
+                .set(Checkin::getStatus, status));
+        if (status == STATUS_HIDDEN) {
+            locationMapper.update(null, new LambdaUpdateWrapper<Location>()
+                    .eq(Location::getId, checkin.getLocationId())
+                    .gt(Location::getCheckinCount, 0)
+                    .setSql("checkin_count = checkin_count - 1, hotness = GREATEST(hotness - "
+                            + HOTNESS_WEIGHT + ", 0)"));
+        } else {
+            locationMapper.update(null, new LambdaUpdateWrapper<Location>()
+                    .eq(Location::getId, checkin.getLocationId())
+                    .setSql("checkin_count = checkin_count + 1, hotness = hotness + " + HOTNESS_WEIGHT));
+        }
     }
 
     public UserStatsVO stats(Long userId) {

@@ -17,7 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 
-import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNotNull;
 
 /**
  * 持久层冒烟测试：验证数据源可用、实体与表映射一致
@@ -52,20 +52,24 @@ class MapperSmokeTest {
     @Autowired
     private LocationTagMapper locationTagMapper;
 
+    /**
+     * 只验证数据源可用、实体与表映射一致：13 张表都能执行 count 查询即通过。
+     * 不假设库为空——演示数据存在时同样应当通过。
+     */
     @Test
     void allTablesAreReachable() {
-        assertEquals(0L, appUserMapper.selectCount(null));
-        assertEquals(0L, workMapper.selectCount(null));
-        assertEquals(0L, submissionMapper.selectCount(null));
-        assertEquals(0L, submissionImageMapper.selectCount(null));
-        assertEquals(0L, locationMapper.selectCount(null));
-        assertEquals(0L, locationWorkMapper.selectCount(null));
-        assertEquals(0L, checkinMapper.selectCount(null));
-        assertEquals(0L, checkinImageMapper.selectCount(null));
-        assertEquals(0L, routeMapper.selectCount(null));
-        assertEquals(0L, routeStopMapper.selectCount(null));
-        assertEquals(0L, operationLogMapper.selectCount(null));
-        assertEquals(0L, tagMapper.selectCount(null));
-        assertEquals(0L, locationTagMapper.selectCount(null));
+        assertNotNull(appUserMapper.selectCount(null));
+        assertNotNull(workMapper.selectCount(null));
+        assertNotNull(submissionMapper.selectCount(null));
+        assertNotNull(submissionImageMapper.selectCount(null));
+        assertNotNull(locationMapper.selectCount(null));
+        assertNotNull(locationWorkMapper.selectCount(null));
+        assertNotNull(checkinMapper.selectCount(null));
+        assertNotNull(checkinImageMapper.selectCount(null));
+        assertNotNull(routeMapper.selectCount(null));
+        assertNotNull(routeStopMapper.selectCount(null));
+        assertNotNull(operationLogMapper.selectCount(null));
+        assertNotNull(tagMapper.selectCount(null));
+        assertNotNull(locationTagMapper.selectCount(null));
     }
 }

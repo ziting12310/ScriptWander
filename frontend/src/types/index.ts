@@ -295,6 +295,22 @@ export interface AdminWork extends WorkSummary {
   createdAt: string
 }
 
+/** 管理端打卡（对应 AdminCheckinVO） */
+export interface AdminCheckin {
+  id: number
+  content: string | null
+  images: string[]
+  checkinTime: string
+  likeCount: number
+  /** 1 正常 / 0 已隐藏 */
+  status: 0 | 1
+  userId: number
+  username: string | null
+  locationId: number
+  locationName: string | null
+  workTitle: string | null
+}
+
 /** 管理端点位（对应 AdminLocationVO） */
 export interface AdminLocation {
   id: number

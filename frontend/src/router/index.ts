@@ -29,6 +29,7 @@ const AdminReviews = () => import('@/views/admin/AdminReviews.vue')
 const AdminReviewDetail = () => import('@/views/admin/AdminReviewDetail.vue')
 const AdminLocations = () => import('@/views/admin/AdminLocations.vue')
 const AdminUsers = () => import('@/views/admin/AdminUsers.vue')
+const AdminCheckins = () => import('@/views/admin/AdminCheckins.vue')
 const AdminRoutes = () => import('@/views/admin/AdminRoutes.vue')
 const AdminRoutePending = () => import('@/views/admin/AdminRoutePending.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
@@ -161,6 +162,12 @@ const routes: RouteRecordRaw[] = [
         name: 'admin-users',
         component: AdminUsers,
         meta: { title: '用户管理' },
+      },
+      {
+        path: 'checkins',
+        name: 'admin-checkins',
+        component: AdminCheckins,
+        meta: { title: '打卡管理' },
       },
       {
         path: 'routes',
