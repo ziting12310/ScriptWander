@@ -60,14 +60,13 @@ function applyFavorite(state: { favorited: boolean; favoriteCount: number }) {
   detail.value.favoriteCount = state.favoriteCount
 }
 
-/** 前往地图并定位第一站 */
+/** 前往地图：把整条路线的成员点位串联成一条轨迹展示 */
 function goMap() {
-  const target = firstStop.value
-  if (!target || target.latitude == null || target.longitude == null) {
+  if (!stops.value.length) {
     void router.push('/')
     return
   }
-  void router.push({ path: '/', query: { lat: String(target.latitude), lng: String(target.longitude) } })
+  void router.push({ path: '/', query: { routeId: String(id.value) } })
 }
 
 function startRoute() {

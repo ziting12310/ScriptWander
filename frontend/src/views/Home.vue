@@ -19,12 +19,14 @@ import SiteNav from '@/components/common/SiteNav.vue'
 import { useAuth } from '@/composables/useAuth'
 import { fetchLocationCities, fetchLocationDetail, fetchTags } from '@/api/locations'
 import { fetchWorks } from '@/api/works'
+import { fetchRouteDetail } from '@/api/routes'
 import type {
   CityOption,
   LocationBrief,
   LocationDetail,
   LocationMapPoint,
   MapFilters,
+  RouteStop,
   TagItem,
   WorkBrief,
 } from '@/types'
@@ -61,11 +63,15 @@ const detail = ref<LocationDetail | null>(null)
 const detailLoading = ref(false)
 const toast = ref('')
 const mapPoints = ref<LocationMapPoint[]>([])
+/** 当前在地图上串联展示的路线成员（来自 query.routeId） */
+const routeStops = ref<RouteStop[]>([])
 const tileFailed = ref(false)
 const lastView = ref<{ lat: number; lng: number; zoom: number } | null>(null)
 let workFitDone = false
 let toastTimer: number | undefined
 let detailSeq = 0
+let routeIdLoaded: number | null = null
+let routeSeq = 0
 
 function showLocalToast(message: string) {
   toast.value = message
@@ -232,7 +238,27 @@ function onPickWork(work: WorkBrief) {
   showLocalToast(`已按作品《${work.title}》过滤书签`)
 }
 
-/** 支持从详情页 / 作品页带条件回到地图：workId、tagId、focus 坐标 */
+/** 拉取路线成员，在地图上串联成一条轨迹并整段缩放 */
+async function loadRoutePath(id: number) {
+  if (routeIdLoaded === id) return
+  routeIdLoaded = id
+  const seq = ++routeSeq
+  try {
+    const detail = await fetchRouteDetail(id)
+    if (seq !== routeSeq) return
+    routeStops.value = detail.stops.filter(
+      (s) => !s.offline && s.latitude != null && s.longitude != null,
+    )
+    mapRef.value?.fitRoutePath(
+      routeStops.value.map((s) => ({ latitude: s.latitude!, longitude: s.longitude! })),
+    )
+  } catch {
+    if (seq !== routeSeq) return
+    routeStops.value = []
+  }
+}
+
+/** 支持从详情页 / 作品页带条件回到地图：workId、tagId、focus 坐标、routeId */
 function applyQuery() {
   const query = route.query
   const workId = Number(query.workId)
@@ -248,6 +274,13 @@ function applyQuery() {
   const lng = Number(query.lng)
   if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
     mapRef.value?.flyTo(lat, lng, 9)
+  }
+  const routeId = Number(query.routeId)
+  if (Number.isFinite(routeId) && routeId > 0) {
+    void loadRoutePath(routeId)
+  } else {
+    routeIdLoaded = null
+    routeStops.value = []
   }
 }
 
@@ -305,6 +338,7 @@ onBeforeUnmount(() => {
       class="absolute inset-0 z-[1]"
       :filters="filters"
       :selected-id="selected?.point.id"
+      :route-path="routeStops"
       @select="onSelect"
       @map-click="closeSelected"
       @count-change="count = $event"

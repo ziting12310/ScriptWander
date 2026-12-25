@@ -12,9 +12,9 @@ import 'leaflet/dist/leaflet.css'
 import { fetchLocationsMap } from '@/api/locations'
 import { showToast } from '@/composables/useToast'
 import { wgs84ToGcj02 } from '@/utils/geo'
-import type { LocationMapPoint, MapFilters } from '@/types'
+import type { LocationMapPoint, MapFilters, RouteStop } from '@/types'
 
-const props = defineProps<{ filters: MapFilters; selectedId?: number }>()
+const props = defineProps<{ filters: MapFilters; selectedId?: number; routePath?: RouteStop[] }>()
 
 const emit = defineEmits<{
   (e: 'select', payload: { point: LocationMapPoint; x: number; y: number }): void
@@ -32,11 +32,17 @@ const emit = defineEmits<{
 const container = ref<HTMLDivElement | null>(null)
 let map: L.Map | null = null
 let layer: L.LayerGroup | null = null
+/** 路线轨迹层：折线 + 序号标记，与书签层分离，离开路线即清空 */
+let routeLayer: L.LayerGroup | null = null
 let tiles: L.TileLayer | null = null
 let tileErrors = 0
 let debounceTimer: number | undefined
 let controller: AbortController | null = null
 const markerIndex = new Map<number, L.Marker>()
+/** 路线序号徽章索引：用于选中高亮与浮卡跟随 */
+const routeMarkerIndex = new Map<number, L.Marker>()
+/** 最近一次视野加载到的点位：路线站点从书签层剔除时需重新过滤 */
+let lastPoints: LocationMapPoint[] = []
 const HOME = { center: [35, 105] as [number, number], zoom: 4 }
 
 const TILE_URL =
@@ -61,6 +67,61 @@ function attachTiles(target: L.Map) {
     }
   })
   tiles.addTo(target)
+}
+
+/** 渲染路线轨迹：按顺序串联有效站点；站点用序号徽章替代书签，可点击弹出点位浮卡 */
+function renderRoutePath(points: RouteStop[]) {
+  routeLayer?.clearLayers()
+  routeMarkerIndex.clear()
+  if (!map || !routeLayer || !points.length) return
+  const layer = routeLayer
+  const valid = points
+    .filter((p) => p.latitude != null && p.longitude != null)
+    .slice()
+    .sort((a, b) => a.order - b.order)
+  if (!valid.length) return
+  const latLngs = valid.map((p) => wgs84ToGcj02(p.latitude!, p.longitude!))
+  if (latLngs.length >= 2) {
+    L.polyline(latLngs, {
+      color: '#B0472F',
+      weight: 3,
+      dashArray: '7 6',
+      opacity: 0.8,
+      lineJoin: 'round',
+      lineCap: 'round',
+    }).addTo(layer)
+  }
+  valid.forEach((p, i) => {
+    const classes = ['sw-route-stop']
+    if (p.checked) classes.push('is-checked')
+    if (p.locationId === props.selectedId) classes.push('is-selected')
+    const badge = L.marker(latLngs[i], {
+      icon: L.divIcon({
+        className: classes.join(' '),
+        html: `<span>${p.order}</span>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+      }),
+      zIndexOffset: 600,
+    })
+    badge.on('click', () => {
+      if (!map) return
+      // 优先取当前视野加载到的完整点位；未加载到时用路线成员信息兜底
+      const point: LocationMapPoint = lastPoints.find((pt) => pt.id === p.locationId) ?? {
+        id: p.locationId,
+        name: p.name ?? '',
+        latitude: p.latitude!,
+        longitude: p.longitude!,
+        checkinCount: 0,
+        sourceType: 1,
+        tags: [],
+      }
+      const pt = map.latLngToContainerPoint(latLngs[i])
+      emit('select', { point, x: pt.x, y: pt.y })
+    })
+    routeMarkerIndex.set(p.locationId, badge)
+    layer.addLayer(badge)
+  })
 }
 
 function emitView() {
@@ -118,14 +179,17 @@ function render(points: LocationMapPoint[]) {
   if (!map || !layer) return
   layer.clearLayers()
   markerIndex.clear()
+  // 路线站点由序号徽章接管，书签层剔除，避免两个图标叠在同一坐标
+  const routeIds = new Set((props.routePath ?? []).map((s) => s.locationId))
+  const bookmarks = routeIds.size ? points.filter((p) => !routeIds.has(p.id)) : points
   const zoom = map.getZoom()
-  if (zoom < 5 && points.length > 4) {
+  if (zoom < 5 && bookmarks.length > 4) {
     // 低缩放网格聚合（缩放级别越低格子越大）
     const scale = Math.pow(2, 4 - zoom)
     const cellLng = 8 * scale
     const cellLat = 5 * scale
     const groups = new Map<string, LocationMapPoint[]>()
-    for (const p of points) {
+    for (const p of bookmarks) {
       const key = `${Math.floor(p.longitude / cellLng)}:${Math.floor(p.latitude / cellLat)}`
       const arr = groups.get(key)
       if (arr) arr.push(p)
@@ -146,7 +210,7 @@ function render(points: LocationMapPoint[]) {
       layer.addLayer(cm)
     }
   } else {
-    for (const p of points) addMarker(p)
+    for (const p of bookmarks) addMarker(p)
   }
 }
 
@@ -165,6 +229,7 @@ async function refresh() {
       current.signal,
     )
     if (controller !== current) return
+    lastPoints = pts
     render(pts)
     emit('count-change', pts.length)
     emit('data', pts)
@@ -190,7 +255,7 @@ function scheduleRefresh() {
 function repositionSelected() {
   const id = props.selectedId
   if (id == null || !map) return
-  const m = markerIndex.get(id)
+  const m = markerIndex.get(id) ?? routeMarkerIndex.get(id)
   if (!m) return
   const ll = m.getLatLng()
   if (!map.getBounds().contains(ll)) {
@@ -207,7 +272,7 @@ onMounted(() => {
     center: HOME.center,
     zoom: HOME.zoom,
     minZoom: 3,
-    maxZoom: 12,
+    maxZoom: 16,
     zoomControl: false,
     maxBounds: L.latLngBounds([10, 70], [55, 140]),
     maxBoundsViscosity: 0.9,
@@ -217,6 +282,7 @@ onMounted(() => {
   // 如需更换底图（CARTO / OSM / AMap JS SDK），仅需修改 attachTiles，符合 NFR-E01 可替换约束
   attachTiles(map)
   layer = L.layerGroup().addTo(map)
+  routeLayer = L.layerGroup().addTo(map)
   map.on('moveend', () => {
     scheduleRefresh()
     repositionSelected()
@@ -242,16 +308,28 @@ onBeforeUnmount(() => {
   map?.remove()
   map = null
   layer = null
+  routeLayer = null
   tiles = null
   markerIndex.clear()
+  routeMarkerIndex.clear()
+  lastPoints = []
 })
 
 watch(() => props.filters, scheduleRefresh, { deep: true })
+
+watch(() => props.routePath, (val) => {
+  // 路线站点在书签层的去留取决于 routePath，变化时两层一起重绘
+  renderRoutePath(val ?? [])
+  render(lastPoints)
+}, { deep: true })
 
 watch(
   () => props.selectedId,
   (id) => {
     for (const [pid, m] of markerIndex) {
+      m.getElement()?.classList.toggle('is-selected', pid === id)
+    }
+    for (const [pid, m] of routeMarkerIndex) {
       m.getElement()?.classList.toggle('is-selected', pid === id)
     }
   },
@@ -270,7 +348,7 @@ function resetView() {
 /** 恢复视野：入参为 GCJ-02 中心点（与 view-change 回传一致，无需再换算） */
 function setView(lat: number, lng: number, zoom: number) {
   if (!map || !Number.isFinite(lat) || !Number.isFinite(lng)) return
-  const z = Number.isFinite(zoom) ? Math.min(Math.max(zoom, 3), 12) : HOME.zoom
+  const z = Number.isFinite(zoom) ? Math.min(Math.max(zoom, 3), 16) : HOME.zoom
   map.setView([lat, lng], z, { animate: false })
 }
 
@@ -289,6 +367,21 @@ function fitPoints(points: { latitude: number; longitude: number }[]) {
   })
 }
 
+/** 缩放到覆盖整条路线成员：站点常同城/同片，放大级别高于全国作品视野 */
+function fitRoutePath(points: { latitude: number; longitude: number }[]) {
+  if (!map || !points.length) return
+  const latLngs = points.map((p) => wgs84ToGcj02(p.latitude, p.longitude))
+  if (latLngs.length === 1) {
+    map.flyTo(latLngs[0], 15, { duration: 0.6 })
+    return
+  }
+  map.flyToBounds(L.latLngBounds(latLngs), {
+    padding: [80, 80],
+    maxZoom: 15,
+    duration: 0.6,
+  })
+}
+
 /** 底图失败后手动重试 */
 function retryTiles() {
   if (!map) return
@@ -298,7 +391,7 @@ function retryTiles() {
   void refresh()
 }
 
-defineExpose({ flyTo, resetView, setView, fitPoints, retryTiles })
+defineExpose({ flyTo, resetView, setView, fitPoints, fitRoutePath, retryTiles })
 </script>
 
 <template>
@@ -377,6 +470,40 @@ defineExpose({ flyTo, resetView, setView, fitPoints, retryTiles })
   font-size: 10px;
   color: #7c746a;
   margin-top: 2px;
+}
+.sw-route-stop {
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+.sw-route-stop span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 9999px;
+  background: #b0472f;
+  border: 2px solid #f8f4ec;
+  color: #f8f4ec;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1;
+  box-shadow: 0 2px 6px rgba(44, 38, 32, 0.35);
+  transition: transform 0.18s ease, box-shadow 0.18s ease;
+}
+.sw-route-stop:hover span {
+  transform: scale(1.1);
+}
+.sw-route-stop.is-selected span {
+  transform: scale(1.18);
+  box-shadow: 0 3px 9px rgba(176, 71, 47, 0.5);
+}
+.sw-route-stop.is-checked span {
+  background: #4f7a5a;
+}
+.sw-route-stop.is-checked.is-selected span {
+  box-shadow: 0 3px 9px rgba(79, 122, 90, 0.5);
 }
 .leaflet-container {
   background: #f8f4ec;
