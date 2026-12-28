@@ -44,6 +44,13 @@ function applyLike(record: Checkin, state: { liked: boolean; likeCount: number }
   record.likeCount = state.likeCount
 }
 
+/** 是否为当前登录人自己的打卡（统一转数字比较，避免 id 字符串/数字不一致导致误判） */
+function isOwnCheckin(record: Checkin): boolean {
+  const mine = user.value?.id
+  const owner = record.user?.id
+  return mine != null && owner != null && Number(mine) === Number(owner)
+}
+
 async function load() {
   if (!Number.isFinite(id.value)) return
   loading.value = true
@@ -253,7 +260,7 @@ watch(id, load)
                       :checkin-id="record.id"
                       :like-count="record.likeCount ?? 0"
                       :liked="record.liked ?? false"
-                      :disabled="!!user && record.user?.id === user.id"
+                      :disabled="isOwnCheckin(record)"
                       @change="(state) => applyLike(record, state)"
                     />
                   </div>

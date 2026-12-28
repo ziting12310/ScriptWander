@@ -103,7 +103,7 @@ const router = useRouter()
 const { user: me, isLoggedIn } = useAuth()
 
 const id = computed(() => Number(route.params.id))
-const isSelf = computed(() => !!me.value && me.value.id === id.value)
+const isSelf = computed(() => me.value != null && Number(me.value.id) === id.value)
 /** 管理员不投稿、不打卡，只把主页当名片看，不给管理页签 */
 const isSelfReader = computed(() => isSelf.value && me.value?.role !== 'ADMIN')
 

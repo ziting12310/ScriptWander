@@ -6,7 +6,7 @@
  * - 自己的打卡：按钮禁用，后端也会拒绝
  * - 后端为幂等 set 语义，直接用返回值覆盖本地状态，无需本地取反
  */
-import { ref } from 'vue'
+import { ref, watch } from 'vue'
 import { useRouter } from 'vue-router'
 import { Heart, Loader2 } from 'lucide-vue-next'
 import { likeCheckin, unlikeCheckin } from '@/api/interactions'
@@ -33,9 +33,22 @@ const pending = ref(false)
 const liked = ref(props.liked)
 const count = ref(props.likeCount)
 
+// 列表刷新 / 记录切换后同步外部状态，避免按钮停留在旧状态
+watch(
+  () => props.liked,
+  (value) => {
+    liked.value = value
+  },
+)
+watch(
+  () => props.likeCount,
+  (value) => {
+    count.value = value
+  },
+)
+
 async function toggle() {
   if (props.disabled) {
-    showToast('不能给自己的打卡点赞', 'info')
     return
   }
   if (!auth.isLoggedIn) {
@@ -62,14 +75,18 @@ async function toggle() {
 
 <template>
   <button
-    class="flex cursor-pointer items-center gap-1 border-none bg-transparent p-0 text-[12px] transition-colors disabled:cursor-not-allowed"
-    :class="liked ? 'text-[#B0472F]' : 'text-[#9AA29C] hover:text-[#B0472F]'"
-    :disabled="pending"
+    class="flex items-center gap-1 border-none bg-transparent p-0 text-[12px] transition-colors"
+    :class="
+      disabled
+        ? 'cursor-not-allowed text-[#B9B3A7]'
+        : ['cursor-pointer disabled:cursor-not-allowed', liked ? 'text-[#B0472F]' : 'text-[#9AA29C] hover:text-[#B0472F]']
+    "
+    :disabled="pending || disabled"
     :title="disabled ? '不能给自己的打卡点赞' : liked ? '取消点赞' : '点赞'"
     @click.stop.prevent="toggle"
   >
     <Loader2 v-if="pending" class="h-3.5 w-3.5 animate-spin" />
-    <Heart v-else class="h-3.5 w-3.5" :fill="liked ? 'currentColor' : 'none'" />
+    <Heart v-else class="h-3.5 w-3.5" :fill="liked && !disabled ? 'currentColor' : 'none'" />
     {{ count > 0 ? count : '点赞' }}
   </button>
 </template>
