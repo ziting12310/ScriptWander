@@ -507,6 +507,21 @@ function applyFavorite(item: RouteBrief, state: { favorited: boolean; favoriteCo
   item.favoriteCount = state.favoriteCount
 }
 
+/** 收藏页签：取消收藏立即从列表移除，不必等刷新 */
+function handleFavoriteToggle(item: RouteBrief, state: { favorited: boolean; favoriteCount: number }) {
+  if (state.favorited) {
+    applyFavorite(item, state)
+    return
+  }
+  favorites.value = favorites.value.filter((route) => route.id !== item.id)
+  favoriteTotal.value = Math.max(favoriteTotal.value - 1, 0)
+  // 当前页被清空且不是第一页时回退一页，保持分页连续
+  if (!favorites.value.length && favoritePage.value > 1) {
+    favoritePage.value -= 1
+    void loadFavorites()
+  }
+}
+
 async function bootstrap() {
   await loadProfile()
   if (!profile.value) return
@@ -1191,7 +1206,7 @@ onMounted(bootstrap)
                   :route-id="item.id"
                   :favorite-count="item.favoriteCount ?? 0"
                   :favorited="item.favorited ?? false"
-                  @change="(state) => applyFavorite(item, state)"
+                  @change="(state) => handleFavoriteToggle(item, state)"
                 />
                 <RouterLink
                   :to="`/routes/${item.id}`"
