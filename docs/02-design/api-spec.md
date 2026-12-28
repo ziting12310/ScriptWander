@@ -301,7 +301,7 @@
 
 | 路径 | 方法 | 权限 | 入参 | 出参 | 状态码 | 说明 |
 |------|------|------|------|------|--------|------|
-| `/api/checkins/{id}/like` | POST | 登录 | 路径 `id` | `{ liked, likeCount }` | 200 / 400 / 404 | 点赞打卡；给自己的打卡点赞返回 400；打卡不存在或已隐藏返回 404 |
+| `/api/checkins/{id}/like` | POST | 登录 | 路径 `id` | `{ liked, likeCount }` | 200 / 404 | 点赞打卡；允许给自己的打卡点赞；打卡不存在或已隐藏返回 404 |
 | `/api/checkins/{id}/like` | DELETE | 登录 | 路径 `id` | `{ liked, likeCount }` | 200 / 404 | 取消点赞（未点赞时同样返回 200，结果一致） |
 | `/api/routes/{id}/favorite` | POST | 登录 | 路径 `id` | `{ favorited, favoriteCount }` | 200 / 404 | 收藏路线；仅已发布路线可收藏，否则 404 |
 | `/api/routes/{id}/favorite` | DELETE | 登录 | 路径 `id` | `{ favorited, favoriteCount }` | 200 / 404 | 取消收藏（未收藏时同样返回 200） |

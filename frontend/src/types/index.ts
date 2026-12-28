@@ -158,7 +158,7 @@ export interface MyCheckin {
   workTitle: string | null
   /** 点赞总数 */
   likeCount?: number
-  /** 当前登录人是否已点赞（自己的打卡不可点赞） */
+  /** 当前登录人是否已点赞（本人也可以给自己的打卡点赞） */
   liked?: boolean
 }
 

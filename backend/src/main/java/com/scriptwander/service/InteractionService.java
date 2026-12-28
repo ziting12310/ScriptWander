@@ -54,9 +54,7 @@ public class InteractionService {
         if (checkin == null || !Integer.valueOf(CHECKIN_NORMAL).equals(checkin.getStatus())) {
             throw new BusinessException(ResultCode.NOT_FOUND, "打卡不存在或已隐藏");
         }
-        if (userId.equals(checkin.getUserId())) {
-            throw new BusinessException(ResultCode.PARAM_INVALID, "不能给自己的打卡点赞");
-        }
+        // 允许给自己发布的打卡点赞，不做自赞限制
         UserLike existed = userLikeMapper.selectOne(new LambdaQueryWrapper<UserLike>()
                 .eq(UserLike::getUserId, userId)
                 .eq(UserLike::getTargetType, TARGET_CHECKIN)

@@ -452,7 +452,7 @@ erDiagram
 | uk_like_user_target | UNIQUE | (user_id, target_type, target_id) | 同一用户对同一目标只能点一次 |
 | idx_like_target | INDEX | (target_type, target_id) | 按目标统计 / 批量查"我是否点赞" |
 
-> 业务规则：不能给自己的打卡点赞（service 层校验）；`checkin.like_count` 与明细在同一事务内 +1 / -1，且减号一侧用 `GREATEST(x-1, 0)` 兜底。
+> 业务规则：允许给自己的打卡点赞（service 层不做自赞限制）；`checkin.like_count` 与明细在同一事务内 +1 / -1，且减号一侧用 `GREATEST(x-1, 0)` 兜底。
 
 ---
 

@@ -824,7 +824,6 @@ onMounted(bootstrap)
                   :checkin-id="item.id"
                   :like-count="item.likeCount ?? 0"
                   :liked="item.liked ?? false"
-                  :disabled="isSelf"
                   @change="(state) => applyLike(item, state)"
                 />
               </div>

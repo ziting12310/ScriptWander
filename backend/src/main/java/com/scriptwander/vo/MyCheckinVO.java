@@ -27,6 +27,6 @@ public class MyCheckinVO {
 
     private Integer likeCount;
 
-    /** 当前登录人是否点过赞；自己看自己的打卡时为 false */
+    /** 当前登录人是否点过赞（本人也可给自己的打卡点赞，点过后为 true） */
     private Boolean liked;
 }

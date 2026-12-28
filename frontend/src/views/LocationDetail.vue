@@ -21,7 +21,7 @@ const PAGE_SIZE = 5
 
 const route = useRoute()
 const router = useRouter()
-const { isLoggedIn, isAdmin, user } = useAuth()
+const { isLoggedIn, isAdmin } = useAuth()
 
 const detail = ref<LocationDetail | null>(null)
 const loading = ref(true)
@@ -42,13 +42,6 @@ const hasMore = computed(() => checkins.value.length < totalCheckins.value)
 function applyLike(record: Checkin, state: { liked: boolean; likeCount: number }) {
   record.liked = state.liked
   record.likeCount = state.likeCount
-}
-
-/** 是否为当前登录人自己的打卡（统一转数字比较，避免 id 字符串/数字不一致导致误判） */
-function isOwnCheckin(record: Checkin): boolean {
-  const mine = user.value?.id
-  const owner = record.user?.id
-  return mine != null && owner != null && Number(mine) === Number(owner)
 }
 
 async function load() {
@@ -260,7 +253,6 @@ watch(id, load)
                       :checkin-id="record.id"
                       :like-count="record.likeCount ?? 0"
                       :liked="record.liked ?? false"
-                      :disabled="isOwnCheckin(record)"
                       @change="(state) => applyLike(record, state)"
                     />
                   </div>

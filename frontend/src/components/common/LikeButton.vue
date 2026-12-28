@@ -3,7 +3,7 @@
  * 打卡点赞按钮（A 档：点赞对象为打卡）
  *
  * - 未登录：提示后跳登录页（不发起请求，避免 401 清会话）
- * - 自己的打卡：按钮禁用，后端也会拒绝
+ * - 自己的打卡同样可以点赞 / 取消点赞
  * - 后端为幂等 set 语义，直接用返回值覆盖本地状态，无需本地取反
  */
 import { ref, watch } from 'vue'
@@ -18,7 +18,7 @@ const props = withDefaults(
     checkinId: number
     likeCount?: number
     liked?: boolean
-    /** 自己的打卡不可点赞 */
+    /** 禁用点赞（仅用于非「本人打卡」的禁用场景） */
     disabled?: boolean
   }>(),
   { likeCount: 0, liked: false, disabled: false },
@@ -82,7 +82,7 @@ async function toggle() {
         : ['cursor-pointer disabled:cursor-not-allowed', liked ? 'text-[#B0472F]' : 'text-[#9AA29C] hover:text-[#B0472F]']
     "
     :disabled="pending || disabled"
-    :title="disabled ? '不能给自己的打卡点赞' : liked ? '取消点赞' : '点赞'"
+    :title="disabled ? '当前不可点赞' : liked ? '取消点赞' : '点赞'"
     @click.stop.prevent="toggle"
   >
     <Loader2 v-if="pending" class="h-3.5 w-3.5 animate-spin" />
