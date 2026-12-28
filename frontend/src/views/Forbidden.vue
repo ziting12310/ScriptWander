@@ -26,7 +26,7 @@ import PageLayout from '@/components/common/PageLayout.vue'
           回到地图
         </RouterLink>
         <RouterLink
-          to="/login"
+          to="/admin/login"
           class="rounded-full border border-[#D9D0BE] px-5 py-2 text-sm text-[#3B342C] no-underline transition-colors hover:bg-[#EFE9DC]"
         >
           切换管理员账号

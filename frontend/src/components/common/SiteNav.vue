@@ -3,13 +3,14 @@
  * 站点导航（唯一来源）：首页浮层导航与二级页吸顶条共用一套
  *
  * - 左组：返回（可选）→ 品牌字标 + 朱砂竖线锚 → 导航书签（当前页朱砂纸签态）
- * - 右组：搜索（可选）→ 用户菜单（个人中心 / 我的主页 / 管理后台 / 退出登录）→ 主行动按钮（可选）
+ * - 右组：搜索（可选）→ 用户菜单（个人中心 / 我的主页 / 退出登录）→ 主行动按钮（可选）
  * - 退出登录走二次确认，避免误触掉登录态
  * - 书友主页入口对登录用户常驻，管理员无公开主页故不显示
+ * - 管理后台入口不从前台露出，管理员统一从 /admin/login 登录进入
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Bookmark, ChevronDown, ChevronLeft, LogOut, Search, UserRound } from 'lucide-vue-next'
+import { Bookmark, ChevronDown, ChevronLeft, LogOut, Search } from 'lucide-vue-next'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import { useAuth } from '@/composables/useAuth'
 import { showToast } from '@/composables/useToast'
@@ -20,7 +21,7 @@ const props = withDefaults(
     variant?: 'bar' | 'overlay'
     backTo?: string
     showSearch?: boolean
-    /** 主行动按钮：书友为「投稿点位」，管理员为「管理后台」 */
+    /** 主行动按钮：书友为「投稿点位」；管理员在前台不展示 */
     showCta?: boolean
   }>(),
   { variant: 'bar', backTo: '', showSearch: false, showCta: false },
@@ -78,11 +79,7 @@ function onSearch() {
 }
 
 function onCta() {
-  // 首页的管理员主按钮直接进后台；书友走投稿（游客先登录）
-  if (isAdmin.value) {
-    void router.push('/admin')
-    return
-  }
+  // 书友走投稿（游客先登录）；前台不提供管理后台入口
   if (isGuest.value) {
     void router.push({ path: '/login', query: { redirect: '/submit' } })
     return
@@ -196,10 +193,6 @@ watch(
               <Settings class="h-3.5 w-3.5 text-[#7C746A]" />
               账号设置
             </RouterLink>
-            <RouterLink v-if="isAdmin && !showCta" to="/admin" :class="menuItemClass" role="menuitem">
-              <UserRound class="h-3.5 w-3.5 text-[#8C5E38]" />
-              管理后台
-            </RouterLink>
             <div class="my-1 h-px bg-[#E4DCCB]"></div>
             <button :class="[menuItemClass, 'text-[#B0472F]']" role="menuitem" @click="askLogout">
               <LogOut class="h-3.5 w-3.5" />
@@ -210,16 +203,11 @@ watch(
       </div>
 
       <button
-        v-if="showCta"
-        class="cursor-pointer rounded-full px-4 py-2 text-[13px] transition-colors"
-        :class="
-          isAdmin
-            ? 'border border-[#2C2620] bg-transparent text-[#2C2620] hover:bg-[#2C2620] hover:text-[#F8F4EC]'
-            : 'border-none bg-[#2C2620] text-[#F8F4EC] hover:bg-[#443C32]'
-        "
+        v-if="showCta && !isAdmin"
+        class="cursor-pointer rounded-full border-none bg-[#2C2620] px-4 py-2 text-[13px] text-[#F8F4EC] transition-colors hover:bg-[#443C32]"
         @click="onCta"
       >
-        {{ isAdmin ? '管理后台' : '投稿点位' }}
+        投稿点位
       </button>
     </div>
 

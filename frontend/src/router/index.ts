@@ -33,6 +33,7 @@ const AdminCheckins = () => import('@/views/admin/AdminCheckins.vue')
 const AdminRoutes = () => import('@/views/admin/AdminRoutes.vue')
 const AdminRoutePending = () => import('@/views/admin/AdminRoutePending.vue')
 const AdminLayout = () => import('@/layouts/AdminLayout.vue')
+const AdminLogin = () => import('@/views/admin/AdminLogin.vue')
 const LocationDetail = () => import('@/views/LocationDetail.vue')
 const Checkin = () => import('@/views/Checkin.vue')
 const Submit = () => import('@/views/Submit.vue')
@@ -115,10 +116,12 @@ const routes: RouteRecordRaw[] = [
   { path: '/login', name: 'login', component: Login, meta: { title: '登录' } },
   { path: '/register', name: 'register', component: Register, meta: { title: '注册' } },
   { path: '/403', name: 'forbidden', component: Forbidden, meta: { title: '权限不足' } },
-  // 历史链接兼容：后台不再有独立登录页，统一回书友登录页，登录后再由守卫判定权限
+  // 后台独立登录页：与书友前台登录页完全分离
   {
     path: '/admin/login',
-    redirect: (to) => ({ path: '/login', query: to.query }),
+    name: 'admin-login',
+    component: AdminLogin,
+    meta: { title: '管理员登录' },
   },
 
   // ── 管理后台 ────────────────────────────────────────────
@@ -197,10 +200,15 @@ const router = createRouter({
 router.beforeEach((to) => {
   const auth = useAuthStore()
 
-  // 后台：未登录去统一登录页并记住回跳；已登录但非管理员去 403
+  // 已登录管理员访问后台登录页时直接进后台
+  if (to.name === 'admin-login' && auth.isLoggedIn && auth.isAdmin) {
+    return { path: '/admin' }
+  }
+
+  // 后台：未登录去后台专属登录页并记住回跳；已登录但非管理员去 403
   if (to.meta.requiresAdmin) {
     if (!auth.isLoggedIn) {
-      return { path: '/login', query: { redirect: to.fullPath } }
+      return { path: '/admin/login', query: { redirect: to.fullPath } }
     }
     if (!auth.isAdmin) {
       return { path: '/403', query: { from: to.fullPath } }

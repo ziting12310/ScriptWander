@@ -3,8 +3,8 @@
  * 登录页（P-09）：全站唯一登录入口
  *
  * 约定：登录页只做「账号密码是否正确」，不做任何角色判断。
- * 管理员与书友用同一个页面对话框；登录成功后回到原页面（或首页），
- * 能否进入后台由路由守卫 / 后端 403 决定，与登录页无关。
+ * 管理员后台有独立登录页 `/admin/login`；若管理员仍在此页登录，成功后默认进 `/admin`。
+ * 能否进入后台由路由守卫 / 后端 403 决定。
  */
 import { computed, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
@@ -38,8 +38,9 @@ async function submit() {
   loading.value = true
   errorMessage.value = ''
   try {
-    await auth.login({ username: name, password: password.value })
-    await router.replace(redirectTarget.value || '/')
+    const result = await auth.login({ username: name, password: password.value })
+    // 管理员在书友登录页登录后直接进后台，不落前台
+    await router.replace(redirectTarget.value || (result.user.role === 'ADMIN' ? '/admin' : '/'))
   } catch (error) {
     // 错误提示不区分「账号不存在」与「密码错误」，避免泄露账号是否注册
     errorMessage.value = error instanceof ApiError ? error.message : '登录失败，请稍后重试'

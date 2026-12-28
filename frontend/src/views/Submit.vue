@@ -2,20 +2,23 @@
 /**
  * P-06 投稿页
  * 提交：POST /submissions（Header X-Idempotency-Key）
- * 约束：作品必选、坐标必填（地图落点或手动输入）、理由必填、佐证图 1~5 张；
+ * 约束：作品必选、坐标必填、理由必填、佐证图 1~5 张；
+ *       坐标只读：由「检索地点」按名称定位写入，或在地图上微调落点，不接受手动输入经纬度；
  *       422 / code 3001 疑似重复 → 二次确认后带 confirmDuplicate 重提；
  *       失败保留全部内容与图片，重试复用同一幂等键；表单内容本地自动存草稿。
  */
 import { computed, onBeforeUnmount, onMounted, reactive, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Crosshair, Loader2, MapPin, PenLine } from 'lucide-vue-next'
+import { Crosshair, Loader2, Lock, PenLine } from 'lucide-vue-next'
 import PageLayout from '@/components/common/PageLayout.vue'
 import ImageUploader from '@/components/common/ImageUploader.vue'
 import ConfirmDialog from '@/components/common/ConfirmDialog.vue'
 import LocationPickerMap from '@/components/map/LocationPickerMap.vue'
+import PlaceSearch from '@/components/map/PlaceSearch.vue'
 import { createSubmission } from '@/api/submissions'
 import { fetchWorks } from '@/api/works'
 import { ApiError } from '@/api/http'
+import type { GeoPlace } from '@/api/geocode'
 import { showToast } from '@/composables/useToast'
 import type { SimilarPoint, WorkSummary } from '@/types'
 
@@ -107,13 +110,14 @@ function onPick(coords: { latitude: number; longitude: number }) {
   errors.coords = ''
 }
 
-/** 手动输入坐标后定位到地图 */
-function locateOnMap() {
-  if (!hasCoords.value) {
-    errors.coords = '请先输入有效的经纬度'
-    return
-  }
-  mapRef.value?.flyTo(latitudeNum.value, longitudeNum.value, 13)
+/** 选中检索结果：回填名称与坐标，并把地图移到该点（坐标仍只读，用户不能改数） */
+function applyPlace(place: GeoPlace) {
+  form.name = place.name.slice(0, NAME_MAX)
+  form.latitude = String(place.latitude)
+  form.longitude = String(place.longitude)
+  errors.name = ''
+  errors.coords = ''
+  mapRef.value?.flyTo(place.latitude, place.longitude, 16)
 }
 
 function validate(): boolean {
@@ -129,7 +133,7 @@ function validate(): boolean {
   if (form.workId == null) errors.workId = '请选择所属作品'
 
   if (form.latitude.trim() === '' || form.longitude.trim() === '') {
-    errors.coords = '请在地图上落点，或手动输入经纬度'
+    errors.coords = '请先检索地点选中位置，或在地图上落点'
   } else if (!Number.isFinite(latitudeNum.value) || latitudeNum.value < -90 || latitudeNum.value > 90) {
     errors.coords = '纬度范围应为 -90 ~ 90'
   } else if (!Number.isFinite(longitudeNum.value) || longitudeNum.value < -180 || longitudeNum.value > 180) {
@@ -294,14 +298,16 @@ onBeforeUnmount(() => {
       <p class="text-[12px] tracking-[0.18em] text-[#8C5E38] uppercase">Contribute</p>
       <h1 class="font-display mt-1 text-[24px] leading-tight text-[#2C2620]">投稿一枚新的文学书签</h1>
       <p class="mt-1.5 text-[13px] text-[#7C746A]">
-        在地图上点出书中的地点，写明它与你所读之书的对应关系，审核通过后会出现在文学地图上。
+        检索书中的地点名称，确认它对应现实中的哪一处，写明它与你所读之书的关联，审核通过后会出现在文学地图上。
       </p>
     </header>
 
     <div class="grid grid-cols-1 gap-5 md:grid-cols-[minmax(0,1fr)_420px]">
-      <!-- 左：选点地图 -->
+      <!-- 左：检索定位 + 选点地图 -->
       <section class="order-1 space-y-3">
-        <div class="relative h-[280px] overflow-hidden rounded-2xl border border-[#E4DCCB] md:h-[520px]">
+        <PlaceSearch :disabled="submitting" @select="applyPlace" />
+
+        <div class="relative h-[280px] overflow-hidden rounded-2xl border border-[#E4DCCB] md:h-[440px]">
           <LocationPickerMap
             ref="mapRef"
             :latitude="hasCoords ? latitudeNum : null"
@@ -311,20 +317,11 @@ onBeforeUnmount(() => {
           <div
             class="pointer-events-none absolute inset-x-3 top-3 flex items-center gap-1.5 rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/90 px-3 py-1.5 text-[11px] text-[#5A625F] backdrop-blur-[6px]"
           >
-            <Crosshair class="h-3.5 w-3.5 text-[#B0472F]" />
-            点击地图落点，自动回填经纬度（WGS84）
+            <Crosshair class="h-3.5 w-3.5 shrink-0 text-[#B0472F]" />
+            <span class="truncate font-mono">
+              {{ hasCoords ? `${coordsText} · WGS84` : '点击地图可微调落点' }}
+            </span>
           </div>
-        </div>
-
-        <div class="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-[#E4DCCB] bg-[#FBF8F1] px-4 py-2.5">
-          <span class="font-mono text-[12px] text-[#5A625F]">{{ coordsText }}</span>
-          <button
-            v-if="hasCoords"
-            class="cursor-pointer border-none bg-transparent text-[12px] text-[#3C4F4E] transition-opacity hover:opacity-70"
-            @click="locateOnMap"
-          >
-            定位到该坐标
-          </button>
         </div>
         <p v-if="errors.coords" class="text-[12px] text-[#8F3626]">{{ errors.coords }}</p>
       </section>
@@ -365,32 +362,33 @@ onBeforeUnmount(() => {
           </label>
           <p v-if="errors.workId" class="mt-1 text-[12px] text-[#8F3626]">{{ errors.workId }}</p>
 
-          <div class="mt-3 grid grid-cols-2 gap-3">
-            <label class="block text-[12px] text-[#5A625F]">
-              纬度
-              <input
-                v-model="form.latitude"
-                inputmode="decimal"
-                placeholder="30.259600"
-                class="mt-1 w-full rounded-xl border bg-[#FDFBF6] px-3 py-2 font-mono text-[12px] text-[#3B342C] outline-none transition-colors placeholder:text-[#B6AE9F] focus:border-[#3C4F4E]"
-                :class="errors.coords ? 'border-[#8F3626]' : 'border-[#D9D0BE]'"
-              />
-            </label>
-            <label class="block text-[12px] text-[#5A625F]">
-              经度
-              <input
-                v-model="form.longitude"
-                inputmode="decimal"
-                placeholder="120.130200"
-                class="mt-1 w-full rounded-xl border bg-[#FDFBF6] px-3 py-2 font-mono text-[12px] text-[#3B342C] outline-none transition-colors placeholder:text-[#B6AE9F] focus:border-[#3C4F4E]"
-                :class="errors.coords ? 'border-[#8F3626]' : 'border-[#D9D0BE]'"
-              />
-            </label>
+          <div class="mt-3">
+            <p class="text-[12px] text-[#5A625F]">点位坐标</p>
+            <div class="mt-1 grid grid-cols-2 gap-3">
+              <div
+                class="rounded-xl border px-3 py-2"
+                :class="errors.coords ? 'border-[#8F3626] bg-[#FDFBF6]' : 'border-[#D9D0BE] bg-[#F3EEE5]'"
+              >
+                <p class="text-[10px] tracking-[0.08em] text-[#9AA29C]">纬度 LAT</p>
+                <p class="mt-0.5 font-mono text-[12px] text-[#3B342C]">
+                  {{ hasCoords ? latitudeNum.toFixed(6) : '待定位' }}
+                </p>
+              </div>
+              <div
+                class="rounded-xl border px-3 py-2"
+                :class="errors.coords ? 'border-[#8F3626] bg-[#FDFBF6]' : 'border-[#D9D0BE] bg-[#F3EEE5]'"
+              >
+                <p class="text-[10px] tracking-[0.08em] text-[#9AA29C]">经度 LNG</p>
+                <p class="mt-0.5 font-mono text-[12px] text-[#3B342C]">
+                  {{ hasCoords ? longitudeNum.toFixed(6) : '待定位' }}
+                </p>
+              </div>
+            </div>
+            <p class="mt-1.5 flex items-center gap-1 text-[11px] text-[#9AA29C]">
+              <Lock class="h-3 w-3 shrink-0" />
+              坐标由「检索地点」或地图落点自动写入，不支持手动输入
+            </p>
           </div>
-          <p class="mt-1.5 flex items-center gap-1 text-[11px] text-[#9AA29C]">
-            <MapPin class="h-3 w-3" />
-            可点击地图落点，也可手动微调经纬度
-          </p>
         </div>
 
         <div class="rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] px-5 py-5">

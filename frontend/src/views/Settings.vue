@@ -6,7 +6,6 @@
  * 这里只放「改账号本身」的三件事：头像、用户名、邮箱。密码当前版本不支持自助修改。
  */
 import { computed, onMounted, ref } from 'vue'
-import { useRouter } from 'vue-router'
 import { Loader2, Save } from 'lucide-vue-next'
 import PageLayout from '@/components/common/PageLayout.vue'
 import ImageUploader from '@/components/common/ImageUploader.vue'
@@ -16,7 +15,6 @@ import { showToast } from '@/composables/useToast'
 import { formatDate } from '@/utils/datetime'
 import type { ProfileInfo } from '@/api/profile'
 
-const router = useRouter()
 const { user, restore, isAdmin } = useAuth()
 
 const loading = ref(true)
@@ -197,14 +195,6 @@ onMounted(async () => {
           <li>账号类型：{{ isAdmin ? '管理员（不参与打卡与投稿）' : '书友' }}</li>
           <li>密码：当前版本不支持自助修改；如需重置，请联系管理员在后台处理。</li>
         </ul>
-        <div v-if="isAdmin" class="mt-3">
-          <button
-            class="cursor-pointer rounded-full border border-[#8C5E38] bg-transparent px-4 py-1.5 text-[12px] text-[#8C5E38] transition-colors hover:bg-[#8C5E38] hover:text-[#F8F4EC]"
-            @click="router.push('/admin')"
-          >
-            进入管理后台
-          </button>
-        </div>
       </section>
     </template>
   </PageLayout>

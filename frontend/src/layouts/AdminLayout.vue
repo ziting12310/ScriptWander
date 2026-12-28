@@ -37,8 +37,8 @@ function isActive(to: string, exact = false): boolean {
 async function onLogout() {
   await logout()
   showToast('已退出后台', 'success')
-  // 全站统一登录页；登录后由守卫决定能否回到后台
-  await router.replace({ path: '/login', query: { redirect: '/admin' } })
+  // 后台独立登录页，不经过书友前台
+  await router.replace('/admin/login')
 }
 </script>
 
@@ -66,13 +66,7 @@ async function onLogout() {
         </RouterLink>
       </nav>
 
-      <div class="space-y-1 border-t border-[#E3E5E8] p-3">
-        <RouterLink
-          to="/"
-          class="flex items-center gap-2 rounded-lg px-3 py-2 text-sm text-[#4B5563] no-underline transition-colors hover:bg-[#F7F8F9]"
-        >
-          回到前台
-        </RouterLink>
+      <div class="border-t border-[#E3E5E8] p-3">
         <button
           class="flex w-full cursor-pointer items-center gap-2 rounded-lg border-none bg-transparent px-3 py-2 text-sm text-[#4B5563] transition-colors hover:bg-[#F7F8F9]"
           @click="onLogout"
@@ -96,12 +90,6 @@ async function onLogout() {
           </span>
         </div>
         <div class="flex shrink-0 items-center gap-3 text-sm text-[#4B5563]">
-          <RouterLink
-            to="/"
-            class="rounded-lg border border-[#E3E5E8] bg-white px-3 py-1 text-xs text-[#4B5563] no-underline transition-colors hover:bg-[#F7F8F9]"
-          >
-            返回前台
-          </RouterLink>
           <span class="max-sm:hidden">{{ displayName }}</span>
           <button
             class="cursor-pointer rounded-lg border border-[#E3E5E8] bg-white px-3 py-1 text-xs text-[#4B5563] transition-colors hover:bg-[#F7F8F9]"
