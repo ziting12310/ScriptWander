@@ -395,7 +395,8 @@ defineExpose({ flyTo, resetView, setView, fitPoints, fitRoutePath, retryTiles })
 </script>
 
 <template>
-  <div ref="container" class="h-full w-full"></div>
+  <!-- isolate：收敛 Leaflet 内部 z-index，避免地图层级溢出盖住弹窗 / 下拉菜单 -->
+  <div ref="container" class="isolate h-full w-full"></div>
 </template>
 
 <!-- 样式需全局作用：divIcon 的 HTML 由 Leaflet 动态插入，scoped 无法命中 -->

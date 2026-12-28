@@ -105,7 +105,8 @@ defineExpose({ flyTo })
 </script>
 
 <template>
-  <div ref="container" class="h-full w-full"></div>
+  <!-- isolate：把 Leaflet 内部 400~1000 的 z-index 关进独立层叠上下文，避免地图盖住退出确认弹窗、导航下拉等浮层 -->
+  <div ref="container" class="isolate h-full w-full"></div>
 </template>
 
 <style scoped>

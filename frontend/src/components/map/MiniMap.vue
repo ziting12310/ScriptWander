@@ -48,5 +48,6 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div ref="container" class="h-full w-full"></div>
+  <!-- isolate：收敛 Leaflet 内部 z-index，避免小地图盖住确认弹窗等浮层 -->
+  <div ref="container" class="isolate h-full w-full"></div>
 </template>
