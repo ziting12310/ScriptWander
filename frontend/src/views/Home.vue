@@ -193,10 +193,6 @@ function readMapState(): { view: { lat: number; lng: number; zoom: number } | nu
   }
 }
 
-function startRoam() {
-  showLocalToast('拖拽平移、滚轮缩放，点击书签查看文学内容')
-}
-
 /** 抽屉里的「更多」→ 打开全部筛选小窗，并滚动到对应维度 */
 function openAll(section: string) {
   allSection.value = section
@@ -299,6 +295,15 @@ function onKeydown(e: KeyboardEvent) {
     if (typing || searchOpen.value || e.metaKey || e.ctrlKey || e.altKey) return
     drawerOpen.value = !drawerOpen.value
   }
+  // 「/」快捷唤起搜索浮层
+  if (e.key === '/' && !searchOpen.value) {
+    const el = document.activeElement
+    const typing =
+      el instanceof HTMLElement && ['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName)
+    if (typing || e.metaKey || e.ctrlKey || e.altKey) return
+    e.preventDefault()
+    searchOpen.value = true
+  }
 }
 
 watch(() => route.query, applyQuery, { deep: true })
@@ -360,15 +365,27 @@ onBeforeUnmount(() => {
       <!-- 与二级页共用同一套导航：品牌 + 朱砂竖线锚 + 书签导航 + 用户菜单 + 主行动 -->
       <SiteNav variant="overlay" show-search show-cta @search="searchOpen = true" />
 
-      <!-- 地图上的轻提示入口（不遮挡地图中心） -->
+      <!-- 快捷搜索栏：点击或聚焦即打开真实检索浮层（地点定位 / 作品过滤），与右上角搜索图标同一入口 -->
       <div class="mt-1 flex justify-center max-md:hidden">
-        <button
-          class="pointer-events-auto flex items-center gap-2 rounded-full border border-[#D9D0BE]/80 bg-[#F8F4EC]/70 px-4 py-1.5 text-[12px] text-[#7C746A] backdrop-blur-[6px] transition-colors hover:text-[#2C2620]"
-          @click="startRoam"
+        <div
+          class="pointer-events-auto flex h-10 w-[min(460px,calc(100vw-32px))] items-center gap-2.5 rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/92 px-4 shadow-[0_4px_16px_rgba(35,43,43,0.08)] backdrop-blur-[8px] transition-colors focus-within:border-[#8C5E38] hover:border-[#8C5E38]"
         >
-          <Search class="h-3.5 w-3.5" />
-          拖拽漫游，点击书签查看点位
-        </button>
+          <Search class="h-4 w-4 shrink-0 text-[#8C5E38]" />
+          <input
+            type="text"
+            readonly
+            placeholder="搜索地点或作品，如「老城茶馆」「边城」"
+            class="w-full min-w-0 cursor-pointer border-none bg-transparent text-[13px] text-[#2C2620] outline-none placeholder:text-[#7C746A]"
+            aria-label="搜索地点或作品"
+            @focus="searchOpen = true"
+            @click="searchOpen = true"
+          />
+          <kbd
+            class="ml-auto hidden shrink-0 rounded border border-[#D9D0BE] bg-[#FDFBF6] px-1.5 py-0.5 font-mono text-[10px] text-[#9AA29C] sm:inline"
+          >
+            /
+          </kbd>
+        </div>
       </div>
     </div>
 
