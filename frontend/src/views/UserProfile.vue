@@ -41,7 +41,7 @@ import {
 } from '@/api/users'
 import { deleteMyCheckin } from '@/api/profile'
 import { fetchMySubmissions, withdrawSubmission } from '@/api/submissions'
-import { fetchMyRoutes, fetchRouteProgress, fetchRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
+import { fetchMyRoutes, fetchMyViewedRoutes, fetchRouteProgress, fetchRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
 import { ApiError } from '@/api/http'
 import { useAuth } from '@/composables/useAuth'
 import { showToast } from '@/composables/useToast'
@@ -268,11 +268,11 @@ async function loadMyRoutes() {
   }
 }
 
-/** 已发布路线 + 本人完成度（x / N 由后端按成员点位打卡聚合） */
+/** 本人浏览过的路线 + 完成度（x / N 由后端按成员点位打卡聚合） */
 async function loadVisitRoutes() {
   visitLoading.value = true
   try {
-    const result = await fetchRoutes({ page: visitPage.value, size: VISIT_PAGE_SIZE })
+    const result = await fetchMyViewedRoutes({ page: visitPage.value, size: VISIT_PAGE_SIZE })
     visitRoutes.value = result.list
     visitTotal.value = result.total
     void loadVisitProgress(result.list)
@@ -876,7 +876,7 @@ onMounted(bootstrap)
 
           <template v-if="routeSub === 'visit'">
             <div class="mb-3 flex items-center justify-between">
-              <span class="text-[11px] text-[#9AA29C]">共 {{ visitTotal }} 条已发布路线</span>
+              <span class="text-[11px] text-[#9AA29C]">共 {{ visitTotal }} 条浏览过的路线</span>
               <RouterLink
                 to="/routes"
                 class="text-[12px] text-[#3C4F4E] no-underline transition-opacity hover:opacity-70"
@@ -961,14 +961,14 @@ onMounted(bootstrap)
 
             <EmptyState
               v-else
-              title="还没有可探访的路线"
-              description="路线由书中点位串联而成，先去地图上看看有哪些地点吧。"
+              title="还没有浏览过路线"
+              description="在路线库里打开一条路线，返回这里就能看到自己的探访进度。"
             >
               <RouterLink
-                to="/"
+                to="/routes"
                 class="mt-1 rounded-full bg-[#2C2620] px-5 py-2 text-sm text-[#F8F4EC] no-underline transition-colors hover:bg-[#443C32]"
               >
-                回到地图
+                去路线库
               </RouterLink>
             </EmptyState>
           </template>

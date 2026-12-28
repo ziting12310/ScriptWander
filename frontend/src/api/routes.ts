@@ -71,6 +71,14 @@ export function fetchMyRoutes(params: {
   })
 }
 
+/** 我浏览过的路线（个人主页探访进度，按最近浏览时间倒序） */
+export function fetchMyViewedRoutes(params: { page?: number; size?: number } = {}): Promise<PageResult<RouteBrief>> {
+  return http.get<PageResult<RouteBrief>>('/me/routes/viewed', {
+    page: params.page ?? 1,
+    size: params.size ?? 6,
+  })
+}
+
 /** 我的路线草稿详情（编辑页回填，含已下架成员标记） */
 export function fetchRouteDraftDetail(id: number): Promise<RouteDraftDetail> {
   return http.get<RouteDraftDetail>(`/me/routes/drafts/${id}`)

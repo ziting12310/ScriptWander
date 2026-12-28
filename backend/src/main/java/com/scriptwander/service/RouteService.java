@@ -18,6 +18,7 @@ import com.scriptwander.entity.Location;
 import com.scriptwander.entity.Route;
 import com.scriptwander.entity.RouteStop;
 import com.scriptwander.entity.UserFavorite;
+import com.scriptwander.entity.UserRouteView;
 import com.scriptwander.entity.Work;
 import com.scriptwander.exception.BusinessException;
 import com.scriptwander.mapper.AppUserMapper;
@@ -25,6 +26,7 @@ import com.scriptwander.mapper.CheckinMapper;
 import com.scriptwander.mapper.LocationMapper;
 import com.scriptwander.mapper.RouteMapper;
 import com.scriptwander.mapper.RouteStopMapper;
+import com.scriptwander.mapper.UserRouteViewMapper;
 import com.scriptwander.mapper.WorkMapper;
 import com.scriptwander.vo.AdminRouteBriefVO;
 import com.scriptwander.vo.MyRouteVO;
@@ -94,6 +96,8 @@ public class RouteService {
 
     private final AppUserMapper appUserMapper;
 
+    private final UserRouteViewMapper userRouteViewMapper;
+
     private final InteractionService interactionService;
 
     private static final String ROLE_ADMIN = "ADMIN";
@@ -154,6 +158,64 @@ public class RouteService {
     }
 
     /**
+     * 我浏览过的路线（个人主页「探访进度」数据源，按最近浏览时间倒序）
+     * <p>只返回仍处于已发布状态的路线，已下架的不再展示；总数仍按浏览记录计</p>
+     */
+    public PageResult<RouteBriefVO> pageViewed(Long userId, PageQuery query) {
+        List<UserRouteView> views = userRouteViewMapper.selectList(new LambdaQueryWrapper<UserRouteView>()
+                .eq(UserRouteView::getUserId, userId)
+                .orderByDesc(UserRouteView::getViewedAt)
+                .orderByDesc(UserRouteView::getId));
+        int total = views.size();
+        int size = (int) Math.max(query.getSize(), 1);
+        int current = (int) Math.max(query.getPage(), 1);
+        int from = Math.min((current - 1) * size, total);
+        int to = Math.min(from + size, total);
+        List<Long> ids = views.subList(from, to).stream().map(UserRouteView::getRouteId).toList();
+        if (ids.isEmpty()) {
+            return PageResult.of(List.of(), total, current, size);
+        }
+        Map<Long, Route> routes = routeMapper.selectBatchIds(ids).stream()
+                .filter(route -> Integer.valueOf(STATUS_PUBLISHED).equals(route.getStatus()))
+                .collect(Collectors.toMap(Route::getId, route -> route));
+        Map<Long, String> workTitles = workTitles(routes.values().stream()
+                .map(Route::getWorkId).distinct().toList());
+        Set<Long> favoritedIds = interactionService.favoritedRouteIds(userId, ids);
+        List<RouteBriefVO> list = ids.stream()
+                .map(routes::get)
+                .filter(Objects::nonNull)
+                .map(route -> {
+                    RouteBriefVO vo = RouteBriefVO.of(route, workTitles.get(route.getWorkId()));
+                    vo.setFavorited(favoritedIds.contains(route.getId()));
+                    return vo;
+                })
+                .toList();
+        return PageResult.of(list, total, current, size);
+    }
+
+    /**
+     * 记录浏览：同一书友同一路线只保留一行，重复浏览刷新最近浏览时间
+     */
+    private void recordView(Long userId, Long routeId) {
+        LocalDateTime now = LocalDateTime.now();
+        UserRouteView existed = userRouteViewMapper.selectOne(new LambdaQueryWrapper<UserRouteView>()
+                .eq(UserRouteView::getUserId, userId)
+                .eq(UserRouteView::getRouteId, routeId));
+        if (existed == null) {
+            UserRouteView view = new UserRouteView();
+            view.setUserId(userId);
+            view.setRouteId(routeId);
+            view.setViewedAt(now);
+            userRouteViewMapper.insert(view);
+            return;
+        }
+        UserRouteView update = new UserRouteView();
+        update.setId(existed.getId());
+        update.setViewedAt(now);
+        userRouteViewMapper.updateById(update);
+    }
+
+    /**
      * 某位书友已发布的自建路线（B 档公开主页）
      */
     public PageResult<RouteBriefVO> pageByCreator(Long creatorId, Long viewerId, PageQuery query) {
@@ -177,6 +239,9 @@ public class RouteService {
 
     public RouteDetailVO detail(Long id, Long userId) {
         Route route = requirePublished(id);
+        if (userId != null) {
+            recordView(userId, id);
+        }
         RouteDetailVO vo = new RouteDetailVO();
         vo.fill(route, workTitleOf(route.getWorkId()));
         vo.setFavorited(userId != null

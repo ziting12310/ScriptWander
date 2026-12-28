@@ -1,5 +1,6 @@
 package com.scriptwander.controller;
 
+import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.Result;
 import com.scriptwander.dto.MyRouteQuery;
@@ -7,6 +8,7 @@ import com.scriptwander.dto.RouteDraftRequest;
 import com.scriptwander.service.RouteService;
 import com.scriptwander.util.SecurityUtils;
 import com.scriptwander.vo.MyRouteVO;
+import com.scriptwander.vo.RouteBriefVO;
 import com.scriptwander.vo.RouteCreatedVO;
 import com.scriptwander.vo.RouteDraftDetailVO;
 import io.swagger.v3.oas.annotations.Operation;
@@ -38,6 +40,12 @@ public class MyRouteController {
     @GetMapping
     public Result<PageResult<MyRouteVO>> mine(MyRouteQuery query) {
         return Result.ok(routeService.pageMine(SecurityUtils.currentUserId(), query));
+    }
+
+    @Operation(summary = "我浏览过的路线（按浏览时间倒序，供个人主页探访进度）")
+    @GetMapping("/viewed")
+    public Result<PageResult<RouteBriefVO>> viewed(PageQuery query) {
+        return Result.ok(routeService.pageViewed(SecurityUtils.currentUserId(), query));
     }
 
     @Operation(summary = "我的路线草稿详情（编辑页回填）")
