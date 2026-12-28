@@ -37,8 +37,8 @@ function isActive(to: string, exact = false): boolean {
 async function onLogout() {
   await logout()
   showToast('已退出后台', 'success')
-  // 后台独立登录页，不经过书友前台
-  await router.replace('/admin/login')
+  // 全站统一登录页
+  await router.replace('/login')
 }
 </script>
 

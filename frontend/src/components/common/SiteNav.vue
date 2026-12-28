@@ -6,7 +6,7 @@
  * - 右组：搜索（可选）→ 用户菜单（个人中心 / 我的主页 / 退出登录）→ 主行动按钮（可选）
  * - 退出登录走二次确认，避免误触掉登录态
  * - 书友主页入口对登录用户常驻，管理员无公开主页故不显示
- * - 管理后台入口不从前台露出，管理员统一从 /admin/login 登录进入
+ * - 管理后台入口不从前台露出，管理员在统一登录页登录后进入 /admin
  */
 import { computed, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'

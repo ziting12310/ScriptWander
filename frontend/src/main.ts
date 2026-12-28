@@ -17,13 +17,7 @@ const auth = useAuthStore(pinia)
 setUnauthorizedHandler(() => {
   auth.clearSession()
   const current = router.currentRoute.value
-  if (current.meta.requiresAdmin) {
-    // 后台会话失效回后台专属登录页，不落书友前台
-    void router.replace({
-      path: '/admin/login',
-      query: { redirect: current.fullPath },
-    })
-  } else if (current.meta.requiresAuth) {
+  if (current.meta.requiresAuth || current.meta.requiresAdmin) {
     void router.replace({
       path: '/login',
       query: { redirect: current.fullPath },
