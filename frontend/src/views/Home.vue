@@ -71,6 +71,12 @@ const routeIdQuery = computed(() => {
   return Number.isFinite(value) && value > 0 ? value : null
 })
 const routeOnly = computed(() => routeIdQuery.value != null)
+/** 从点位详情「在地图中查看」进入的单点位聚焦 id：只展示该点位书签 */
+const focusPointId = computed(() => {
+  if (routeOnly.value) return null
+  const value = Number(route.query.focus)
+  return Number.isFinite(value) && value > 0 ? value : null
+})
 const tileFailed = ref(false)
 const lastView = ref<{ lat: number; lng: number; zoom: number } | null>(null)
 let workFitDone = false
@@ -278,6 +284,15 @@ async function loadRoutePath(id: number) {
 /** 支持从详情页 / 作品页带条件回到地图：workId、tagId、focus 坐标、routeId */
 function applyQuery() {
   const query = route.query
+  // 从点位详情「在地图中查看」：先清空原有筛选，恢复完整书签展示
+  const focusId = Number(query.focus)
+  const hasFocus = Number.isFinite(focusId) && focusId > 0
+  if (hasFocus) {
+    filters.value = { tagIds: [], workId: undefined, city: undefined }
+    drawerOpen.value = false
+    allOpen.value = false
+    closeSelected()
+  }
   const workId = Number(query.workId)
   if (Number.isFinite(workId) && workId > 0) {
     filters.value = { ...filters.value, workId }
@@ -295,7 +310,12 @@ function applyQuery() {
     const lat = Number(query.lat)
     const lng = Number(query.lng)
     if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
-      mapRef.value?.flyTo(lat, lng, 9)
+      if (hasFocus) {
+        // 单点位聚焦：快速飞到目标点位并自动选中打开浮卡，只展示当前查看的点位书签
+        mapRef.value?.flyToAndSelect(focusId, lat, lng, 12)
+      } else {
+        mapRef.value?.flyTo(lat, lng, 9)
+      }
     }
     routeIdLoaded = null
     routeStops.value = []
@@ -367,6 +387,7 @@ onBeforeUnmount(() => {
       :selected-id="selected?.point.id"
       :route-path="routeStops"
       :route-only="routeOnly"
+      :focus-id="focusPointId"
       @select="onSelect"
       @map-click="closeSelected"
       @count-change="count = $event"
@@ -461,6 +482,7 @@ onBeforeUnmount(() => {
       class="absolute bottom-4 left-1/2 z-[3] flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/90 px-4 py-2 text-xs text-[#5A625F] shadow-sm backdrop-blur-[8px] max-md:hidden"
     >
       <span v-if="routeOnly">当前路线 · {{ count }} 站</span>
+      <span v-else-if="focusPointId != null">当前点位 · {{ count }} 枚书签</span>
       <span v-else>当前视野 · {{ count }} 枚书签</span>
       <span class="h-3 w-px bg-[#D9D0BE]"></span>
       <button
@@ -469,6 +491,13 @@ onBeforeUnmount(() => {
         @click="router.push({ path: '/', query: { ...route.query, routeId: undefined } })"
       >
         退出路线视图
+      </button>
+      <button
+        v-else-if="focusPointId != null"
+        class="flex items-center gap-1 transition-opacity hover:opacity-60"
+        @click="router.push({ path: '/', query: { ...route.query, focus: undefined } })"
+      >
+        显示全部书签
       </button>
       <button v-else class="flex items-center gap-1 transition-opacity hover:opacity-60" @click="mapRef?.resetView()">
         <RotateCcw class="h-3 w-3" />

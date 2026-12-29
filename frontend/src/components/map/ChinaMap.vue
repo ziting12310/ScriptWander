@@ -20,6 +20,8 @@ const props = defineProps<{
   routePath?: RouteStop[]
   /** 路线上下文模式：只展示路线成员与连线，隐藏所有与路线无关的书签 */
   routeOnly?: boolean
+  /** 单点位聚焦模式：只展示该点位书签（来自详情页「在地图中查看」） */
+  focusId?: number | null
 }>()
 
 const emit = defineEmits<{
@@ -49,6 +51,8 @@ const markerIndex = new Map<number, L.Marker>()
 const routeMarkerIndex = new Map<number, L.Marker>()
 /** 最近一次视野加载到的点位：路线站点从书签层剔除时需重新过滤 */
 let lastPoints: LocationMapPoint[] = []
+/** 从点位详情「在地图中查看」进入时，等待书签加载完成后自动高亮并打开该点位浮卡 */
+let pendingSelectId: number | null = null
 const HOME = { center: [35, 105] as [number, number], zoom: 4 }
 
 const TILE_URL =
@@ -186,6 +190,16 @@ function isRouteMode(): boolean {
   return Boolean(props.routeOnly) || (props.routePath?.length ?? 0) > 0
 }
 
+/** 是否只显示当前查看的单个点位书签 */
+function isSingleFocusMode(): boolean {
+  return !isRouteMode() && props.focusId != null
+}
+
+/** 单点位模式下当前要展示的点位 */
+function focusPoints(points: LocationMapPoint[]): LocationMapPoint[] {
+  return points.filter((p) => p.id === props.focusId)
+}
+
 /** 路线站点对应的点位列表（用于地图数据回传与文字兜底） */
 function routeOnlyPoints(): LocationMapPoint[] {
   return (props.routePath ?? [])
@@ -213,6 +227,12 @@ function emitVisibleData(points: LocationMapPoint[]) {
     emit('data', routeOnlyPoints())
     return
   }
+  if (isSingleFocusMode()) {
+    const only = focusPoints(points)
+    emit('count-change', only.length)
+    emit('data', only)
+    return
+  }
   emit('count-change', points.length)
   emit('data', points)
 }
@@ -226,9 +246,11 @@ function render(points: LocationMapPoint[]) {
   const routeIds = new Set((props.routePath ?? []).map((s) => s.locationId))
   const bookmarks = isRouteMode()
     ? []
-    : routeIds.size
-      ? points.filter((p) => !routeIds.has(p.id))
-      : points
+    : isSingleFocusMode()
+      ? focusPoints(points)
+      : routeIds.size
+        ? points.filter((p) => !routeIds.has(p.id))
+        : points
   const zoom = map.getZoom()
   if (zoom < 5 && bookmarks.length > 4) {
     // 低缩放网格聚合（缩放级别越低格子越大）
@@ -282,6 +304,16 @@ async function refresh() {
     // 选中的点位被过滤 / 移出视野后，关闭浮卡（路线模式下路线站点独立于书签接口，不据此关闭）
     if (!isRouteMode() && props.selectedId != null && !pts.some((p) => p.id === props.selectedId)) {
       emit('reposition', null)
+    }
+    // 指定了待聚焦点位：书签返回后自动选中并打开浮卡（确保不是只飞到坐标而没有书签）
+    if (!isRouteMode() && pendingSelectId != null) {
+      const target = pts.find((p) => p.id === pendingSelectId)
+      if (target && map) {
+        pendingSelectId = null
+        const [gLat, gLng] = wgs84ToGcj02(target.latitude, target.longitude)
+        const pt = map.latLngToContainerPoint([gLat, gLng])
+        emit('select', { point: target, x: pt.x, y: pt.y })
+      }
     }
   } catch (error) {
     if (error instanceof DOMException && error.name === 'AbortError') return
@@ -379,6 +411,14 @@ watch(
 )
 
 watch(
+  () => props.focusId,
+  () => {
+    render(lastPoints)
+    emitVisibleData(lastPoints)
+  },
+)
+
+watch(
   () => props.selectedId,
   (id) => {
     for (const [pid, m] of markerIndex) {
@@ -394,6 +434,19 @@ watch(
 function flyTo(lat: number, lng: number, zoom = 6) {
   const [gLat, gLng] = wgs84ToGcj02(lat, lng)
   map?.flyTo([gLat, gLng], zoom, { duration: 0.6 })
+}
+
+/** 飞到目标点位并在书签加载后自动选中它（单点位聚焦、快速定位） */
+function flyToAndSelect(id: number, lat: number, lng: number, zoom = 12) {
+  pendingSelectId = id
+  if (!map) return
+  const [gLat, gLng] = wgs84ToGcj02(lat, lng)
+  // 缩短飞行动画，并在落地后立即刷新，不等平移防抖
+  map.once('moveend', () => {
+    window.clearTimeout(debounceTimer)
+    void refresh()
+  })
+  map.flyTo([gLat, gLng], zoom, { duration: 0.22 })
 }
 
 function resetView() {
@@ -446,7 +499,7 @@ function retryTiles() {
   void refresh()
 }
 
-defineExpose({ flyTo, resetView, setView, fitPoints, fitRoutePath, retryTiles })
+defineExpose({ flyTo, flyToAndSelect, resetView, setView, fitPoints, fitRoutePath, retryTiles })
 </script>
 
 <template>
