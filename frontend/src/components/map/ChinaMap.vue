@@ -14,7 +14,13 @@ import { showToast } from '@/composables/useToast'
 import { wgs84ToGcj02 } from '@/utils/geo'
 import type { LocationMapPoint, MapFilters, RouteStop } from '@/types'
 
-const props = defineProps<{ filters: MapFilters; selectedId?: number; routePath?: RouteStop[] }>()
+const props = defineProps<{
+  filters: MapFilters
+  selectedId?: number
+  routePath?: RouteStop[]
+  /** 路线上下文模式：只展示路线成员与连线，隐藏所有与路线无关的书签 */
+  routeOnly?: boolean
+}>()
 
 const emit = defineEmits<{
   (e: 'select', payload: { point: LocationMapPoint; x: number; y: number }): void
@@ -175,13 +181,54 @@ function addMarker(p: LocationMapPoint) {
   layer.addLayer(m)
 }
 
+/** 当前是否处于路线模式：只要显式开启或已有路线成员，就只显示路线站点 */
+function isRouteMode(): boolean {
+  return Boolean(props.routeOnly) || (props.routePath?.length ?? 0) > 0
+}
+
+/** 路线站点对应的点位列表（用于地图数据回传与文字兜底） */
+function routeOnlyPoints(): LocationMapPoint[] {
+  return (props.routePath ?? [])
+    .filter((p) => p.latitude != null && p.longitude != null)
+    .slice()
+    .sort((a, b) => a.order - b.order)
+    .map(
+      (p): LocationMapPoint =>
+        lastPoints.find((pt) => pt.id === p.locationId) ?? {
+          id: p.locationId,
+          name: p.name ?? '',
+          latitude: p.latitude!,
+          longitude: p.longitude!,
+          checkinCount: 0,
+          sourceType: 1,
+          tags: [],
+        },
+    )
+}
+
+/** 回传当前实际展示在地图上的点位与数量（路线模式只算路线站点） */
+function emitVisibleData(points: LocationMapPoint[]) {
+  if (isRouteMode()) {
+    emit('count-change', routeOnlyPoints().length)
+    emit('data', routeOnlyPoints())
+    return
+  }
+  emit('count-change', points.length)
+  emit('data', points)
+}
+
 function render(points: LocationMapPoint[]) {
   if (!map || !layer) return
   layer.clearLayers()
   markerIndex.clear()
-  // 路线站点由序号徽章接管，书签层剔除，避免两个图标叠在同一坐标
+  // 路线模式：只保留路线成员（由序号徽章接管），隐藏所有与路线无关的书签
+  // 非路线模式：正常展示全部书签，路线成员（若有）由序号徽章接管避免叠图标
   const routeIds = new Set((props.routePath ?? []).map((s) => s.locationId))
-  const bookmarks = routeIds.size ? points.filter((p) => !routeIds.has(p.id)) : points
+  const bookmarks = isRouteMode()
+    ? []
+    : routeIds.size
+      ? points.filter((p) => !routeIds.has(p.id))
+      : points
   const zoom = map.getZoom()
   if (zoom < 5 && bookmarks.length > 4) {
     // 低缩放网格聚合（缩放级别越低格子越大）
@@ -231,10 +278,9 @@ async function refresh() {
     if (controller !== current) return
     lastPoints = pts
     render(pts)
-    emit('count-change', pts.length)
-    emit('data', pts)
-    // 选中的点位被过滤 / 移出视野后，关闭浮卡
-    if (props.selectedId != null && !pts.some((p) => p.id === props.selectedId)) {
+    emitVisibleData(pts)
+    // 选中的点位被过滤 / 移出视野后，关闭浮卡（路线模式下路线站点独立于书签接口，不据此关闭）
+    if (!isRouteMode() && props.selectedId != null && !pts.some((p) => p.id === props.selectedId)) {
       emit('reposition', null)
     }
   } catch (error) {
@@ -321,7 +367,16 @@ watch(() => props.routePath, (val) => {
   // 路线站点在书签层的去留取决于 routePath，变化时两层一起重绘
   renderRoutePath(val ?? [])
   render(lastPoints)
+  if (isRouteMode()) emitVisibleData(lastPoints)
 }, { deep: true })
+
+watch(
+  () => props.routeOnly,
+  () => {
+    render(lastPoints)
+    emitVisibleData(lastPoints)
+  },
+)
 
 watch(
   () => props.selectedId,

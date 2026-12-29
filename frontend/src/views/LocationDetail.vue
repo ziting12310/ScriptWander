@@ -6,16 +6,17 @@
  */
 import { computed, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { Camera, Copy, Crosshair, Loader2, MapPin } from 'lucide-vue-next'
+import { Camera, ChevronLeft, ChevronRight, Copy, Crosshair, Loader2, MapPin, Route as RouteIcon } from 'lucide-vue-next'
 import PageLayout from '@/components/common/PageLayout.vue'
 import EmptyState from '@/components/common/EmptyState.vue'
 import MiniMap from '@/components/map/MiniMap.vue'
 import LikeButton from '@/components/common/LikeButton.vue'
 import { fetchLocationCheckins, fetchLocationDetail } from '@/api/locations'
+import { fetchRouteDetail } from '@/api/routes'
 import { ApiError } from '@/api/http'
 import { useAuth } from '@/composables/useAuth'
 import { showToast } from '@/composables/useToast'
-import type { Checkin, LocationDetail } from '@/types'
+import type { Checkin, LocationDetail, RouteDetail, RouteStop } from '@/types'
 
 const PAGE_SIZE = 5
 
@@ -37,6 +38,58 @@ const id = computed(() => Number(route.params.id))
 const tags = computed(() => detail.value?.tags ?? [])
 const works = computed(() => detail.value?.works ?? [])
 const hasMore = computed(() => checkins.value.length < totalCheckins.value)
+
+/** 路线走访上下文：从路线进入点位时 URL 带 routeId，用于展示上一站 / 下一站导航 */
+const routeId = computed(() => {
+  const value = Number(route.query.routeId)
+  return Number.isFinite(value) && value > 0 ? value : null
+})
+const routeContext = ref<RouteDetail | null>(null)
+const routeStops = computed<RouteStop[]>(() =>
+  (routeContext.value?.stops ?? [])
+    .filter((s) => !s.offline && s.latitude != null && s.longitude != null)
+    .slice()
+    .sort((a, b) => a.order - b.order),
+)
+const currentStopIndex = computed(() => routeStops.value.findIndex((s) => s.locationId === id.value))
+const currentStop = computed(() => (currentStopIndex.value >= 0 ? routeStops.value[currentStopIndex.value] : null))
+const prevStop = computed<RouteStop | null>(() =>
+  currentStopIndex.value > 0 ? routeStops.value[currentStopIndex.value - 1] : null,
+)
+const nextStop = computed<RouteStop | null>(() =>
+  currentStopIndex.value >= 0 && currentStopIndex.value < routeStops.value.length - 1
+    ? routeStops.value[currentStopIndex.value + 1]
+    : null,
+)
+
+async function loadRouteContext() {
+  const rid = routeId.value
+  if (rid == null) {
+    routeContext.value = null
+    return
+  }
+  try {
+    const res = await fetchRouteDetail(rid)
+    if (routeId.value === rid) routeContext.value = res
+  } catch {
+    if (routeId.value === rid) routeContext.value = null
+  }
+}
+
+function stopName(stop: RouteStop): string {
+  return stop.name || `第 ${stop.order} 站`
+}
+
+/** 同一条路线内跳转到相邻站点（保留路线上下文，详情页继续显示上一站 / 下一站） */
+function goStop(stop: RouteStop) {
+  if (routeId.value == null || stop.locationId === id.value) return
+  void router.push({ path: `/locations/${stop.locationId}`, query: { routeId: String(routeId.value) } })
+}
+
+function backToRoute() {
+  if (routeId.value == null) return
+  void router.push(`/routes/${routeId.value}`)
+}
 
 /** 点赞结果回写到对应打卡记录（后端已返回最新计数） */
 function applyLike(record: Checkin, state: { liked: boolean; likeCount: number }) {
@@ -79,20 +132,29 @@ async function loadMore() {
   }
 }
 
-function goCheckin() {
-  if (!isLoggedIn.value) {
-    void router.push({ path: '/login', query: { redirect: `/locations/${id.value}/checkin` } })
-    return
-  }
-  void router.push(`/locations/${id.value}/checkin`)
+function checkinRedirect(): string {
+  const base = `/locations/${id.value}/checkin`
+  return routeId.value != null ? `${base}?routeId=${routeId.value}` : base
 }
 
+function goCheckin() {
+  if (!isLoggedIn.value) {
+    void router.push({ path: '/login', query: { redirect: checkinRedirect() } })
+    return
+  }
+  void router.push(checkinRedirect())
+}
+
+/** 在地图中查看：路线模式下带 routeId，首页只显示该路线站点并画出整条连线 */
 function showOnMap() {
   if (!detail.value) return
-  void router.push({
-    path: '/',
-    query: { focus: String(id.value), lat: String(detail.value.latitude), lng: String(detail.value.longitude) },
-  })
+  const query: Record<string, string> = {
+    focus: String(id.value),
+    lat: String(detail.value.latitude),
+    lng: String(detail.value.longitude),
+  }
+  if (routeId.value != null) query.routeId = String(routeId.value)
+  void router.push({ path: '/', query })
 }
 
 function toWork(workId: number) {
@@ -119,8 +181,12 @@ function formatTime(value: string): string {
   return value?.replace('T', ' ').slice(0, 16) ?? ''
 }
 
-onMounted(load)
+onMounted(() => {
+  void load()
+  void loadRouteContext()
+})
 watch(id, load)
+watch(routeId, loadRouteContext)
 </script>
 
 <template>
@@ -146,6 +212,46 @@ watch(id, load)
     </EmptyState>
 
     <template v-else>
+      <!-- 路线走访条：从路线进入时显示所在站点与上一站 / 下一站导航 -->
+      <section
+        v-if="routeContext && currentStop"
+        class="mb-4 rounded-2xl border border-[#D9D0BE] bg-[#FBF8F1] px-5 py-3.5 md:px-6"
+      >
+        <div class="flex flex-wrap items-center gap-x-2 gap-y-1 text-[12px] text-[#7C746A]">
+          <RouteIcon class="h-3.5 w-3.5 shrink-0 text-[#B0472F]" />
+          <span class="truncate text-[#3B342C]">所在路线：{{ routeContext.name }}</span>
+          <span class="rounded-[2px] bg-[#3C4F4E]/10 px-1.5 py-0.5 text-[11px] text-[#3C4F4E]">
+            第 {{ currentStop.order }} 站 / 共 {{ routeStops.length }} 站
+          </span>
+          <button
+            class="ml-auto shrink-0 cursor-pointer text-[12px] text-[#8C5E38] underline-offset-2 transition-opacity hover:underline"
+            @click="backToRoute"
+          >
+            返回路线
+          </button>
+        </div>
+
+        <div class="mt-3 flex flex-wrap items-center gap-2">
+          <button
+            v-if="prevStop"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-full border border-[#D9D0BE] bg-[#F8F4EC] px-3.5 py-1.5 text-[12px] text-[#3B342C] transition-colors hover:border-[#8C5E38]"
+            @click="goStop(prevStop)"
+          >
+            <ChevronLeft class="h-3.5 w-3.5" />
+            上一站：{{ stopName(prevStop) }}
+          </button>
+          <button
+            v-if="nextStop"
+            class="inline-flex cursor-pointer items-center gap-1 rounded-full bg-[#B0472F] px-4 py-1.5 text-[12px] text-[#F8F4EC] transition-colors hover:bg-[#9C3D27]"
+            @click="goStop(nextStop)"
+          >
+            下一站：{{ stopName(nextStop) }}
+            <ChevronRight class="h-3.5 w-3.5" />
+          </button>
+          <span v-else class="text-[12px] text-[#4F7A5A]">已到路线终点，感谢走完全程</span>
+        </div>
+      </section>
+
       <!-- 头部：名称 / 状态 / 文脉标签 -->
       <header class="rounded-2xl border border-[#E4DCCB] bg-[#FBF8F1] px-5 py-5 md:px-7">
         <div class="flex flex-wrap items-center gap-2">

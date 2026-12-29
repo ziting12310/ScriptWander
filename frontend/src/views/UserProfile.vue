@@ -41,7 +41,7 @@ import {
 } from '@/api/users'
 import { deleteMyCheckin } from '@/api/profile'
 import { fetchMySubmissions, withdrawSubmission } from '@/api/submissions'
-import { fetchMyRoutes, fetchMyViewedRoutes, fetchRouteProgress, fetchRoutes, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
+import { fetchMyRoutes, fetchMyViewedRoutes, fetchRouteProgress, submitRouteDraft, withdrawRouteDraft } from '@/api/routes'
 import { ApiError } from '@/api/http'
 import { useAuth } from '@/composables/useAuth'
 import { showToast } from '@/composables/useToast'

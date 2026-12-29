@@ -25,6 +25,20 @@ const router = useRouter()
 const { isAdmin } = useAuth()
 
 const id = computed(() => Number(route.params.id))
+/** 路线走访上下文：带 routeId 进入打卡时，返回详情保留上一站 / 下一站导航 */
+const routeId = computed(() => {
+  const value = Number(route.query.routeId)
+  return Number.isFinite(value) && value > 0 ? value : null
+})
+const detailPath = computed(() => `/locations/${id.value}`)
+const detailBackTo = computed(() =>
+  routeId.value != null ? `${detailPath.value}?routeId=${routeId.value}` : detailPath.value,
+)
+const detailRoute = computed(() =>
+  routeId.value != null
+    ? { path: detailPath.value, query: { routeId: String(routeId.value) } }
+    : detailPath.value,
+)
 const detail = ref<LocationDetail | null>(null)
 const eligibility = ref<CheckinEligibility | null>(null)
 const loading = ref(true)
@@ -82,7 +96,7 @@ async function submit() {
       images: images.value,
     })
     showToast('打卡成功，正在回到点位详情', 'success')
-    await router.replace(`/locations/${id.value}`)
+    await router.replace(detailRoute.value)
   } catch (error) {
     // 失败不清空表单：图片与感想原样保留，用户可直接重试
     showToast(error instanceof Error ? error.message : '打卡失败，请稍后重试', 'error')
@@ -95,7 +109,7 @@ onMounted(load)
 </script>
 
 <template>
-  <PageLayout :back-to="`/locations/${id}`" show-tabbar>
+  <PageLayout :back-to="detailBackTo" show-tabbar>
     <div v-if="loading" class="flex items-center justify-center gap-2 py-24 text-sm text-[#7C746A]">
       <Loader2 class="h-4 w-4 animate-spin" />
       正在准备打卡…

@@ -6,7 +6,7 @@
  * 业务约束继承 PRD：游客可漫游浏览；投稿 / 打卡入口仅登录后可见；
  * 业务链路（投稿 → 审核 → 上线 → 打卡）不变，此处仅做 UI 层接线。
  */
-import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { MapPin, RotateCcw, Search } from 'lucide-vue-next'
 import ChinaMap from '@/components/map/ChinaMap.vue'
@@ -65,6 +65,12 @@ const toast = ref('')
 const mapPoints = ref<LocationMapPoint[]>([])
 /** 当前在地图上串联展示的路线成员（来自 query.routeId） */
 const routeStops = ref<RouteStop[]>([])
+/** URL 中的路线 id：存在即进入路线上下文模式（地图只显示路线成员及连线） */
+const routeIdQuery = computed(() => {
+  const value = Number(route.query.routeId)
+  return Number.isFinite(value) && value > 0 ? value : null
+})
+const routeOnly = computed(() => routeIdQuery.value != null)
 const tileFailed = ref(false)
 const lastView = ref<{ lat: number; lng: number; zoom: number } | null>(null)
 let workFitDone = false
@@ -199,23 +205,30 @@ function openAll(section: string) {
   allOpen.value = true
 }
 
-/** 浮卡「查看详情」→ P-03 点位详情页；地图视野由 KeepAlive 保留 */
+/** 浮卡「查看详情」→ P-03 点位详情页；路线模式下带上 routeId，详情页可继续上一站/下一站走访 */
 function openPointDetail() {
   const id = selected.value?.point.id
   if (id == null) return
+  if (routeIdQuery.value != null) {
+    void router.push({ path: `/locations/${id}`, query: { routeId: String(routeIdQuery.value) } })
+    return
+  }
   void router.push(`/locations/${id}`)
 }
 
-/** 浮卡 / 详情内「去打卡」 */
+/** 浮卡 / 详情内「去打卡」（路线模式下保留路线上下文，打卡完可回到下一站） */
 function goCheckin() {
   const id = selected.value?.point.id
   if (id == null) return
   closeSelected()
+  const query = routeIdQuery.value != null ? { routeId: String(routeIdQuery.value) } : undefined
   if (isGuest.value) {
-    void router.push({ path: '/login', query: { redirect: `/locations/${id}/checkin` } })
+    const redirect =
+      routeIdQuery.value != null ? `/locations/${id}/checkin?routeId=${routeIdQuery.value}` : `/locations/${id}/checkin`
+    void router.push({ path: '/login', query: { redirect } })
     return
   }
-  void router.push(`/locations/${id}/checkin`)
+  void router.push({ path: `/locations/${id}/checkin`, query })
 }
 
 function openWork(workId: number) {
@@ -236,7 +249,15 @@ function onPickWork(work: WorkBrief) {
 
 /** 拉取路线成员，在地图上串联成一条轨迹并整段缩放 */
 async function loadRoutePath(id: number) {
-  if (routeIdLoaded === id) return
+  if (routeIdLoaded === id) {
+    // 同一条路线重复进入（如站点详情点「在地图中查看」）：不重复请求，但重新缩放到整条路线
+    if (routeStops.value.length) {
+      mapRef.value?.fitRoutePath(
+        routeStops.value.map((s) => ({ latitude: s.latitude!, longitude: s.longitude! })),
+      )
+    }
+    return
+  }
   routeIdLoaded = id
   const seq = ++routeSeq
   try {
@@ -266,15 +287,16 @@ function applyQuery() {
   if (Number.isFinite(tagId) && tagId > 0) {
     filters.value = { ...filters.value, tagIds: [tagId] }
   }
-  const lat = Number(query.lat)
-  const lng = Number(query.lng)
-  if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
-    mapRef.value?.flyTo(lat, lng, 9)
-  }
-  const routeId = Number(query.routeId)
-  if (Number.isFinite(routeId) && routeId > 0) {
+  const routeId = routeIdQuery.value
+  if (routeId != null) {
+    // 路线模式：不单独 flyTo 单点，由 fitRoutePath 缩放到整条路线（首站与下一站连线完整可见）
     void loadRoutePath(routeId)
   } else {
+    const lat = Number(query.lat)
+    const lng = Number(query.lng)
+    if (Number.isFinite(lat) && Number.isFinite(lng) && lat !== 0 && lng !== 0) {
+      mapRef.value?.flyTo(lat, lng, 9)
+    }
     routeIdLoaded = null
     routeStops.value = []
   }
@@ -344,6 +366,7 @@ onBeforeUnmount(() => {
       :filters="filters"
       :selected-id="selected?.point.id"
       :route-path="routeStops"
+      :route-only="routeOnly"
       @select="onSelect"
       @map-click="closeSelected"
       @count-change="count = $event"
@@ -437,9 +460,17 @@ onBeforeUnmount(() => {
     <div
       class="absolute bottom-4 left-1/2 z-[3] flex -translate-x-1/2 items-center gap-3 rounded-full border border-[#D9D0BE] bg-[#F8F4EC]/90 px-4 py-2 text-xs text-[#5A625F] shadow-sm backdrop-blur-[8px] max-md:hidden"
     >
-      <span>当前视野 · {{ count }} 枚书签</span>
+      <span v-if="routeOnly">当前路线 · {{ count }} 站</span>
+      <span v-else>当前视野 · {{ count }} 枚书签</span>
       <span class="h-3 w-px bg-[#D9D0BE]"></span>
-      <button class="flex items-center gap-1 transition-opacity hover:opacity-60" @click="mapRef?.resetView()">
+      <button
+        v-if="routeOnly"
+        class="flex items-center gap-1 transition-opacity hover:opacity-60"
+        @click="router.push({ path: '/', query: { ...route.query, routeId: undefined } })"
+      >
+        退出路线视图
+      </button>
+      <button v-else class="flex items-center gap-1 transition-opacity hover:opacity-60" @click="mapRef?.resetView()">
         <RotateCcw class="h-3 w-3" />
         重置视野
       </button>
@@ -480,7 +511,11 @@ onBeforeUnmount(() => {
       <ul v-if="mapPoints.length" class="mt-2 max-h-[220px] divide-y divide-dashed divide-[#E8E0CF] overflow-y-auto">
         <li v-for="point in mapPoints.slice(0, 30)" :key="point.id">
           <RouterLink
-            :to="`/locations/${point.id}`"
+            :to="
+              routeOnly && routeIdQuery != null
+                ? { path: `/locations/${point.id}`, query: { routeId: String(routeIdQuery) } }
+                : `/locations/${point.id}`
+            "
             class="flex items-center gap-2 py-1.5 text-[12px] text-[#3B342C] no-underline transition-opacity hover:opacity-70"
           >
             <MapPin class="h-3 w-3 shrink-0 text-[#B0472F]" />

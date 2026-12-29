@@ -49,8 +49,10 @@ async function load() {
   }
 }
 
+/** 进入站点详情：带上当前路线 id，详情页可展示上一站 / 下一站并保持路线上下文 */
 function openLocation(locationId: number) {
-  void router.push(`/locations/${locationId}`)
+  const query = Number.isFinite(id.value) && id.value > 0 ? { routeId: String(id.value) } : undefined
+  void router.push({ path: `/locations/${locationId}`, query })
 }
 
 /** 收藏结果回写详情（后端返回最新计数） */
