@@ -29,3 +29,16 @@ app:
   admin:
     init-username: ${ADMIN_INIT_USERNAME:admin}
     init-password: ${ADMIN_INIT_PASSWORD:123456}
+  # 书友忘记密码：未配置 SMTP 时在开发环境把验证码回传前端并打印日志，便于本地联调
+  password-reset:
+    expose-code: ${PASSWORD_RESET_EXPOSE_CODE:true}
+    code-ttl-minutes: ${PASSWORD_RESET_CODE_TTL_MINUTES:10}
+    resend-cooldown-seconds: ${PASSWORD_RESET_COOLDOWN_SECONDS:60}
+    mail:
+      host: ${MAIL_SMTP_HOST:}
+      port: ${MAIL_SMTP_PORT:465}
+      username: ${MAIL_SMTP_USERNAME:}
+      password: ${MAIL_SMTP_PASSWORD:}
+      from: ${MAIL_SMTP_FROM:}
+      ssl: ${MAIL_SMTP_SSL:true}
+      starttls: ${MAIL_SMTP_STARTTLS:false}

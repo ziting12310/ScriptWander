@@ -3,6 +3,7 @@ package com.scriptwander.controller;
 import com.scriptwander.common.PageQuery;
 import com.scriptwander.common.PageResult;
 import com.scriptwander.common.Result;
+import com.scriptwander.dto.ChangePasswordRequest;
 import com.scriptwander.dto.ProfileUpdateRequest;
 import com.scriptwander.service.AuthService;
 import com.scriptwander.service.CheckinService;
@@ -54,6 +55,13 @@ public class ProfileController {
     @PutMapping
     public Result<UserVO> updateProfile(@Valid @RequestBody ProfileUpdateRequest request) {
         return Result.ok(userService.updateProfile(SecurityUtils.currentUserId(), request));
+    }
+
+    @Operation(summary = "修改密码（校验旧密码）")
+    @PutMapping("/password")
+    public Result<Void> changePassword(@Valid @RequestBody ChangePasswordRequest request) {
+        authService.changePassword(SecurityUtils.currentUserId(), request);
+        return Result.ok();
     }
 
     @Operation(summary = "我的打卡")

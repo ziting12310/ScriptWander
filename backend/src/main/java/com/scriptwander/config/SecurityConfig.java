@@ -47,7 +47,7 @@ public class SecurityConfig {
                         .authenticationEntryPoint(restAuthenticationEntryPoint)
                         .accessDeniedHandler(restAccessDeniedHandler))
                 .authorizeHttpRequests(registry -> registry
-                        .requestMatchers("/auth/register", "/auth/login", "/v3/api-docs/**",
+                        .requestMatchers("/auth/register", "/auth/login", "/auth/password-reset/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html", "/error").permitAll()
                         .requestMatchers(HttpMethod.GET, "/locations/*/checkin-eligibility").authenticated()
                         .requestMatchers(HttpMethod.GET, "/routes/*/progress").authenticated()

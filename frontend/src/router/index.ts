@@ -6,6 +6,7 @@ import { createRouter, createWebHistory, type RouteRecordRaw } from 'vue-router'
 import Home from '@/views/Home.vue'
 import Login from '@/views/Login.vue'
 import Register from '@/views/Register.vue'
+import ForgotPassword from '@/views/ForgotPassword.vue'
 import NotFound from '@/views/NotFound.vue'
 import Forbidden from '@/views/Forbidden.vue'
 import { useAuthStore } from '@/stores/auth'
@@ -114,6 +115,7 @@ const routes: RouteRecordRaw[] = [
   // ── 认证 ────────────────────────────────────────────────
   { path: '/login', name: 'login', component: Login, meta: { title: '登录' } },
   { path: '/register', name: 'register', component: Register, meta: { title: '注册' } },
+  { path: '/forgot-password', name: 'forgot-password', component: ForgotPassword, meta: { title: '找回密码' } },
   { path: '/403', name: 'forbidden', component: Forbidden, meta: { title: '权限不足' } },
   // 统一登录页：后台不再设独立登录页，旧链接 /admin/login 直接回默认登录页
   {

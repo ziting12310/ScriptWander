@@ -67,9 +67,12 @@
 |------|------|------|------|------|--------|------|
 | `/api/auth/register` | POST | 游客 | `username` 4-20 位、`password` 6-32 位、`email` | `userId` | 201 / 400 / 409 | 注册书友账号，用户名与邮箱唯一 |
 | `/api/auth/login` | POST | 游客 | `username`、`password` | `token`、`user{ id, username, email, role }` | 200 / 400 / 401 | 登录，封禁用户返回 401 |
+| `/api/auth/password-reset/send-code` | POST | 游客 | `username`、`email` | `expiresInSeconds`、`cooldownSeconds`、`debugCode`（仅开发环境且未配置 SMTP 时返回） | 200 / 422 / 429 / 500 | 书友忘记密码：校验用户名与注册邮箱匹配后发送 6 位验证码（10 分钟有效、60 秒冷却） |
+| `/api/auth/password-reset/confirm` | POST | 游客 | `username`、`email`、`code`、`newPassword` 6-32 位 | — | 200 / 400 / 422 | 校验邮箱验证码并更新 BCrypt 密码；仅 READER 书友账号可用，管理员不支持自助重置 |
 | `/api/auth/logout` | POST | 登录 | — | — | 204 | 前端清除 token |
 | `/api/auth/me` | GET | 登录 | — | `id, username, email, avatarUrl, role` | 200 / 401 | 获取当前登录人 |
 | `/api/me` | GET | 登录 | — | 同上 | 200 / 401 | 个人中心基本信息 |
+| `/api/me/password` | PUT | 登录 | `oldPassword`、`newPassword` 6-32 位 | — | 200 / 400 / 422 | 记得旧密码时修改新密码：校验旧密码（BCrypt），错误或新旧相同返回 422；入口在「账号设置 / 修改资料」页 |
 
 **登录响应示例**
 

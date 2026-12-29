@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.conditions.update.LambdaUpdateWrapper;
 import com.scriptwander.common.LoginUser;
 import com.scriptwander.common.ResultCode;
+import com.scriptwander.dto.ChangePasswordRequest;
 import com.scriptwander.dto.LoginRequest;
 import com.scriptwander.dto.RegisterRequest;
 import com.scriptwander.entity.AppUser;
@@ -79,5 +80,26 @@ public class AuthService {
             throw new BusinessException(ResultCode.UNAUTHORIZED);
         }
         return UserVO.from(user);
+    }
+
+    /**
+     * 已登录用户修改密码：记住旧密码即可，校验通过后更新为新密码
+     */
+    @Transactional
+    public void changePassword(Long userId, ChangePasswordRequest request) {
+        AppUser user = appUserMapper.selectById(userId);
+        if (user == null) {
+            throw new BusinessException(ResultCode.UNAUTHORIZED);
+        }
+        if (!passwordEncoder.matches(request.getOldPassword(), user.getPassword())) {
+            throw new BusinessException(ResultCode.BUSINESS_REJECT, "旧密码不正确");
+        }
+        if (request.getOldPassword().equals(request.getNewPassword())) {
+            throw new BusinessException(ResultCode.BUSINESS_REJECT, "新密码不能与旧密码相同");
+        }
+        appUserMapper.update(null, new LambdaUpdateWrapper<AppUser>()
+                .eq(AppUser::getId, userId)
+                .set(AppUser::getPassword, passwordEncoder.encode(request.getNewPassword()))
+                .set(AppUser::getUpdatedAt, LocalDateTime.now()));
     }
 }

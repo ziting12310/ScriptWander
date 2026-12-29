@@ -41,6 +41,16 @@ export interface ProfileUpdatePayload {
   avatarUrl?: string | null
 }
 
+export interface ChangePasswordPayload {
+  oldPassword: string
+  newPassword: string
+}
+
+/** 修改密码（需提供旧密码） */
+export function changePassword(payload: ChangePasswordPayload): Promise<void> {
+  return http.put<void>('/me/password', payload)
+}
+
 /** 更新个人资料（用户名 / 邮箱 / 头像） */
 export function updateProfile(payload: ProfileUpdatePayload): Promise<ProfileInfo> {
   return http.put<ProfileInfo>('/me', payload)

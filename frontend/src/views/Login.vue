@@ -82,7 +82,15 @@ async function submit() {
         </label>
 
         <label class="block">
-          <span class="mb-1.5 block text-sm text-[#3B342C]">密码</span>
+          <span class="mb-1.5 flex items-center justify-between text-sm text-[#3B342C]">
+            密码
+            <RouterLink
+              to="/forgot-password"
+              class="text-[12px] text-[#8C5E38] no-underline hover:underline"
+            >
+              忘记密码？
+            </RouterLink>
+          </span>
           <span class="flex items-center gap-2 rounded-xl border border-[#D9D0BE] bg-white px-3 py-2.5 focus-within:border-[#8C5E38]">
             <LockKeyhole class="h-4 w-4 text-[#9AA29C]" />
             <input
