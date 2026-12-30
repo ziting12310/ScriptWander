@@ -16,7 +16,6 @@ backend/target/
 
 # Uploaded files
 data/
-/scriptwander-deploy/
 
 # BlueJ files
 *.ctxt
